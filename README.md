@@ -1,9 +1,9 @@
-﻿# Mirava HRMS
+﻿# Mireva HRMS
 
 Human Resource Management System. Foundation only: no auth or HRMS modules yet.
 
 ```
-mirava-hrms/
+mireva-hrms/
 ├── backend/     Express + TypeScript + MongoDB API (port 5000), own package.json
 ├── docs/        Project documentation
 ├── public/      Static assets

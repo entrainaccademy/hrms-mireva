@@ -1,0 +1,47 @@
+import type { Request, Response } from "express";
+import { Designation } from "../models/designation.model";
+
+export async function listDesignations(req: Request, res: Response) {
+  const filter = req.query.department ? { department: String(req.query.department) } : {};
+  const designations = await Designation.find(filter).populate("department", "name").sort({ title: 1 });
+  res.json({ designations });
+}
+
+export async function createDesignation(req: Request, res: Response) {
+  const designation = await Designation.create(req.body);
+  res.status(201).json({ designation });
+}
+
+export async function getDesignation(req: Request, res: Response) {
+  const designation = await Designation.findById(req.params.id).populate("department", "name");
+  if (!designation) {
+    res.status(404).json({ message: "Designation not found" });
+    return;
+  }
+  res.json({ designation });
+}
+
+export async function updateDesignation(req: Request, res: Response) {
+  const designation = await Designation.findByIdAndUpdate(req.params.id, req.body, {
+    new: true,
+    runValidators: true,
+  });
+  if (!designation) {
+    res.status(404).json({ message: "Designation not found" });
+    return;
+  }
+  res.json({ designation });
+}
+
+export async function deleteDesignation(req: Request, res: Response) {
+  const designation = await Designation.findByIdAndUpdate(
+    req.params.id,
+    { isActive: false },
+    { new: true },
+  );
+  if (!designation) {
+    res.status(404).json({ message: "Designation not found" });
+    return;
+  }
+  res.json({ designation });
+}

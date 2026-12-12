@@ -7,5 +7,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:3000",
   mongodbUri: process.env.MONGODB_URI ?? "",
-  dbName: process.env.MONGODB_DB ?? "mirava_hrms",
+  dbName: process.env.MONGODB_DB ?? "mireva_hrms",
+  jwtSecret: process.env.JWT_SECRET ?? "dev-only-insecure-secret-change-me",
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "8h",
 };

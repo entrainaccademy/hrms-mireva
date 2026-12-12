@@ -1,0 +1,128 @@
+import { Schema, model, Types } from "mongoose";
+import bcrypt from "bcryptjs";
+import { ROLES, type Role } from "../types/roles";
+
+export const EMPLOYMENT_STATUSES = ["active", "inactive", "terminated", "resigned"] as const;
+export type EmploymentStatus = (typeof EMPLOYMENT_STATUSES)[number];
+
+interface EmergencyContact {
+  name: string;
+  relationship: string;
+  phone: string;
+}
+
+interface BankDetails {
+  accountHolderName: string;
+  accountNumber: string;
+  bankName: string;
+  ifscCode: string;
+}
+
+interface SalaryStructure {
+  basic: number;
+  hra: number;
+  da: number;
+  otherAllowances: number;
+}
+
+interface EmployeeDocument {
+  name: string;
+  url: string;
+  uploadedAt: Date;
+}
+
+export interface EmployeeDoc {
+  _id: Types.ObjectId;
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  photoUrl?: string;
+  passwordHash?: string;
+  role: Role;
+  department?: Types.ObjectId;
+  designation?: Types.ObjectId;
+  reportingManager?: Types.ObjectId;
+  joiningDate: Date;
+  employmentStatus: EmploymentStatus;
+  emergencyContact?: EmergencyContact;
+  bankDetails?: BankDetails;
+  salaryStructure?: SalaryStructure;
+  documents: EmployeeDocument[];
+  address?: string;
+  dateOfBirth?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+  comparePassword(candidate: string): Promise<boolean>;
+}
+
+const emergencyContactSchema = new Schema<EmergencyContact>(
+  {
+    name: { type: String, required: true, trim: true },
+    relationship: { type: String, required: true, trim: true },
+    phone: { type: String, required: true, trim: true },
+  },
+  { _id: false },
+);
+
+const bankDetailsSchema = new Schema<BankDetails>(
+  {
+    accountHolderName: { type: String, required: true, trim: true },
+    accountNumber: { type: String, required: true, trim: true },
+    bankName: { type: String, required: true, trim: true },
+    ifscCode: { type: String, required: true, trim: true, uppercase: true },
+  },
+  { _id: false },
+);
+
+const salaryStructureSchema = new Schema<SalaryStructure>(
+  {
+    basic: { type: Number, required: true, min: 0 },
+    hra: { type: Number, default: 0, min: 0 },
+    da: { type: Number, default: 0, min: 0 },
+    otherAllowances: { type: Number, default: 0, min: 0 },
+  },
+  { _id: false },
+);
+
+const employeeDocumentSchema = new Schema<EmployeeDocument>(
+  {
+    name: { type: String, required: true, trim: true },
+    url: { type: String, required: true },
+    uploadedAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
+const employeeSchema = new Schema<EmployeeDoc>(
+  {
+    employeeId: { type: String, required: true, unique: true },
+    firstName: { type: String, required: true, trim: true },
+    lastName: { type: String, required: true, trim: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    phone: { type: String, trim: true },
+    photoUrl: { type: String },
+    passwordHash: { type: String, select: false },
+    role: { type: String, enum: ROLES, required: true, default: "manager" },
+    department: { type: Schema.Types.ObjectId, ref: "Department" },
+    designation: { type: Schema.Types.ObjectId, ref: "Designation" },
+    reportingManager: { type: Schema.Types.ObjectId, ref: "Employee" },
+    joiningDate: { type: Date, required: true },
+    employmentStatus: { type: String, enum: EMPLOYMENT_STATUSES, default: "active" },
+    emergencyContact: emergencyContactSchema,
+    bankDetails: bankDetailsSchema,
+    salaryStructure: salaryStructureSchema,
+    documents: { type: [employeeDocumentSchema], default: [] },
+    address: { type: String, trim: true },
+    dateOfBirth: { type: Date },
+  },
+  { timestamps: true },
+);
+
+employeeSchema.methods.comparePassword = function (candidate: string) {
+  if (!this.passwordHash) return Promise.resolve(false);
+  return bcrypt.compare(candidate, this.passwordHash);
+};
+
+export const Employee = model<EmployeeDoc>("Employee", employeeSchema);
