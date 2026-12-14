@@ -17,11 +17,9 @@ const bankDetailsSchema = z.object({
   ifscCode: z.string().trim().min(1),
 });
 
-const salaryStructureSchema = z.object({
-  basic: z.number().min(0),
-  hra: z.number().min(0).default(0),
-  da: z.number().min(0).default(0),
-  otherAllowances: z.number().min(0).default(0),
+const salaryStructureItemSchema = z.object({
+  component: objectId,
+  amount: z.number().min(0),
 });
 
 const previousExperienceSchema = z.object({
@@ -54,7 +52,7 @@ export const createEmployeeSchema = z.object({
   photoUrl: z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "Invalid photo format").max(1_500_000).optional(),
   emergencyContact: emergencyContactSchema.optional(),
   bankDetails: bankDetailsSchema.optional(),
-  salaryStructure: salaryStructureSchema.optional(),
+  salaryStructure: z.array(salaryStructureItemSchema).optional(),
 });
 
 export const updateEmployeeSchema = createEmployeeSchema

@@ -1,5 +1,6 @@
 import { env } from "./config/env.config";
 import { connectDb } from "./config/db.config";
+import { ensureDefaultSalaryComponents } from "./models/salary-component.model";
 import app from "./app";
 
 app.listen(env.port, () => {
@@ -9,6 +10,7 @@ app.listen(env.port, () => {
 async function connectWithRetry() {
   try {
     await connectDb();
+    await ensureDefaultSalaryComponents();
   } catch (err) {
     console.error("Database connection failed:", err instanceof Error ? err.message : err);
     setTimeout(connectWithRetry, 5000);

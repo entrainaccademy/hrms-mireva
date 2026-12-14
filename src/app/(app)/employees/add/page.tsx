@@ -8,7 +8,7 @@ import { ArrowLeft, Camera, Eye, EyeOff, Loader2, Plus, Trash2, UserRound } from
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
-import type { Department, Designation, Employee, PreviousExperience } from "@/lib/types";
+import type { Department, Designation, Employee, PreviousExperience, SalaryComponent } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +52,8 @@ export default function AddEmployeePage() {
   const [previousExperience, setPreviousExperience] = useState<PreviousExperience[]>([]);
   const { data: departmentsData } = useApi<{ departments: Department[] }>("/departments");
   const { data: designationsData } = useApi<{ designations: Designation[] }>("/designations");
+  const { data: salaryComponentsData } = useApi<{ salaryComponents: SalaryComponent[] }>("/payroll/components");
+  const basicPayComponent = salaryComponentsData?.salaryComponents.find((item) => item.category === "earning" && item.name === "Basic Pay");
 
   function selectPhoto(file?: File) {
     if (!file) return;
@@ -105,7 +107,7 @@ export default function AddEmployeePage() {
         body: JSON.stringify({
           ...form,
           salary: undefined,
-          salaryStructure: form.salary ? { basic: Number(form.salary), hra: 0, da: 0, otherAllowances: 0 } : undefined,
+          salaryStructure: form.salary && basicPayComponent ? [{ component: basicPayComponent._id, amount: Number(form.salary) }] : undefined,
           address: form.address || undefined,
           city: form.city || undefined,
           state: form.state || undefined,

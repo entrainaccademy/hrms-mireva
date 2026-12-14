@@ -18,11 +18,9 @@ interface BankDetails {
   ifscCode: string;
 }
 
-interface SalaryStructure {
-  basic: number;
-  hra: number;
-  da: number;
-  otherAllowances: number;
+interface SalaryStructureItem {
+  component: Types.ObjectId;
+  amount: number;
 }
 
 interface EmployeeDocument {
@@ -56,7 +54,7 @@ export interface EmployeeDoc {
   employmentStatus: EmploymentStatus;
   emergencyContact?: EmergencyContact;
   bankDetails?: BankDetails;
-  salaryStructure?: SalaryStructure;
+  salaryStructure: SalaryStructureItem[];
   documents: EmployeeDocument[];
   address?: string;
   city?: string;
@@ -90,12 +88,10 @@ const bankDetailsSchema = new Schema<BankDetails>(
   { _id: false },
 );
 
-const salaryStructureSchema = new Schema<SalaryStructure>(
+const salaryStructureItemSchema = new Schema<SalaryStructureItem>(
   {
-    basic: { type: Number, required: true, min: 0 },
-    hra: { type: Number, default: 0, min: 0 },
-    da: { type: Number, default: 0, min: 0 },
-    otherAllowances: { type: Number, default: 0, min: 0 },
+    component: { type: Schema.Types.ObjectId, ref: "SalaryComponent", required: true },
+    amount: { type: Number, required: true, min: 0 },
   },
   { _id: false },
 );
@@ -137,7 +133,7 @@ const employeeSchema = new Schema<EmployeeDoc>(
     employmentStatus: { type: String, enum: EMPLOYMENT_STATUSES, default: "active" },
     emergencyContact: emergencyContactSchema,
     bankDetails: bankDetailsSchema,
-    salaryStructure: salaryStructureSchema,
+    salaryStructure: { type: [salaryStructureItemSchema], default: [] },
     documents: { type: [employeeDocumentSchema], default: [] },
     address: { type: String, trim: true },
     city: { type: String, trim: true },

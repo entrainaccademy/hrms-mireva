@@ -29,11 +29,18 @@ export interface BankDetails {
   ifscCode: string;
 }
 
-export interface SalaryStructure {
-  basic: number;
-  hra: number;
-  da: number;
-  otherAllowances: number;
+export type SalaryComponentCategory = "earning" | "deduction";
+
+export interface SalaryComponent {
+  _id: string;
+  name: string;
+  category: SalaryComponentCategory;
+  isActive: boolean;
+}
+
+export interface SalaryStructureItem {
+  component: SalaryComponent | string;
+  amount: number;
 }
 
 export interface EmployeeDocument {
@@ -72,7 +79,7 @@ export interface Employee {
   dateOfBirth?: string;
   emergencyContact?: EmergencyContact;
   bankDetails?: BankDetails;
-  salaryStructure?: SalaryStructure;
+  salaryStructure: SalaryStructureItem[];
   documents: EmployeeDocument[];
 }
 
@@ -95,6 +102,26 @@ export interface LeaveType {
 
 export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
 
+export type PayslipStatus = "draft" | "published";
+
+export interface Payslip {
+  _id: string;
+  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "email" | "designation" | "department" | "bankDetails">;
+  month: number;
+  year: number;
+  earnings: { name: string; amount: number }[];
+  grossEarnings: number;
+  lopDays: number;
+  lopAmount: number;
+  deductions: { name: string; amount: number }[];
+  totalDeductions: number;
+  netPay: number;
+  status: PayslipStatus;
+  generatedBy: Pick<Employee, "_id" | "firstName" | "lastName">;
+  generatedAt: string;
+  publishedAt?: string;
+}
+
 export interface LeaveRequest {
   _id: string;
   employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "email" | "designation">;
@@ -110,4 +137,44 @@ export interface LeaveRequest {
   reviewedBy?: Pick<Employee, "_id" | "firstName" | "lastName">;
   reviewedAt?: string;
   createdAt: string;
+}
+
+export interface Workplace {
+  _id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+  shiftStartTime: string;
+  graceMinutes: number;
+  isActive: boolean;
+}
+
+export interface AttendancePunch {
+  at: string;
+  latitude: number;
+  longitude: number;
+  selfieUrl: string;
+  distanceMeters: number;
+  withinRadius: boolean;
+}
+
+export interface AttendanceCorrection {
+  field: "checkIn" | "checkOut";
+  previousValue?: string;
+  newValue: string;
+  reason: string;
+  correctedBy: string;
+  correctedAt: string;
+}
+
+export interface Attendance {
+  _id: string;
+  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "department" | "designation">;
+  date: string;
+  checkIn?: AttendancePunch;
+  checkOut?: AttendancePunch;
+  isLate: boolean;
+  workingHours?: number;
+  corrections: AttendanceCorrection[];
 }

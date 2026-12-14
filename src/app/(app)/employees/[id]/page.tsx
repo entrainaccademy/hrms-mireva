@@ -8,7 +8,7 @@ import { ArrowLeft, Loader2, Plus, Trash2, UserX } from "lucide-react";
 import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { Department, Designation, Employee, PreviousExperience } from "@/lib/types";
+import type { Department, Designation, Employee, PreviousExperience, SalaryComponent } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -569,21 +569,32 @@ function EmergencyContactForm({ employee, onSaved }: { employee: Employee; onSav
 }
 
 function SalaryStructureForm({ employee, onSaved }: { employee: Employee; onSaved: () => void }) {
-  const [form, setForm] = useState({
-    basic: employee.salaryStructure?.basic ?? 0,
-    hra: employee.salaryStructure?.hra ?? 0,
-    da: employee.salaryStructure?.da ?? 0,
-    otherAllowances: employee.salaryStructure?.otherAllowances ?? 0,
-  });
+  const { data: componentsData, loading: componentsLoading } = useApi<{ salaryComponents: SalaryComponent[] }>("/payroll/components");
+  const components = (componentsData?.salaryComponents ?? []).filter((item) => item.isActive);
+  const earningComponents = components.filter((item) => item.category === "earning");
+  const deductionComponents = components.filter((item) => item.category === "deduction");
+
+  const initialAmounts = () => {
+    const amounts: Record<string, string> = {};
+    for (const item of employee.salaryStructure) {
+      const componentId = typeof item.component === "string" ? item.component : item.component._id;
+      amounts[componentId] = String(item.amount);
+    }
+    return amounts;
+  };
+  const [amounts, setAmounts] = useState<Record<string, string>>(initialAmounts);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
     try {
+      const salaryStructure = Object.entries(amounts)
+        .map(([component, amount]) => ({ component, amount: Number(amount) || 0 }))
+        .filter((item) => item.amount > 0);
       await apiFetch(`/employees/${employee._id}`, {
         method: "PATCH",
-        body: JSON.stringify({ salaryStructure: form }),
+        body: JSON.stringify({ salaryStructure }),
       });
       toast.success("Salary structure updated");
       onSaved();
@@ -594,50 +605,54 @@ function SalaryStructureForm({ employee, onSaved }: { employee: Employee; onSave
     }
   }
 
-  const total = form.basic + form.hra + form.da + form.otherAllowances;
+  const grossEarnings = earningComponents.reduce((sum, item) => sum + (Number(amounts[item._id]) || 0), 0);
+
+  if (componentsLoading) {
+    return <Card><CardContent className="flex flex-col gap-4 pt-6"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></CardContent></Card>;
+  }
+
+  if (components.length === 0) {
+    return <EmptyState icon={UserX} title="No salary components" description="Add earning and deduction components on the Payroll page before setting an employee's salary." />;
+  }
 
   return (
     <Card>
       <CardContent className="pt-6">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Basic">
-              <Input
-                type="number"
-                min={0}
-                value={form.basic}
-                onChange={(e) => setForm((f) => ({ ...f, basic: Number(e.target.value) }))}
-              />
-            </Field>
-            <Field label="HRA">
-              <Input
-                type="number"
-                min={0}
-                value={form.hra}
-                onChange={(e) => setForm((f) => ({ ...f, hra: Number(e.target.value) }))}
-              />
-            </Field>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+          <div>
+            <p className="mb-3 text-sm font-semibold">Earnings</p>
+            <div className="grid grid-cols-2 gap-4">
+              {earningComponents.map((component) => (
+                <Field key={component._id} label={component.name}>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={amounts[component._id] ?? ""}
+                    onChange={(e) => setAmounts((current) => ({ ...current, [component._id]: e.target.value }))}
+                  />
+                </Field>
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="DA">
-              <Input
-                type="number"
-                min={0}
-                value={form.da}
-                onChange={(e) => setForm((f) => ({ ...f, da: Number(e.target.value) }))}
-              />
-            </Field>
-            <Field label="Other allowances">
-              <Input
-                type="number"
-                min={0}
-                value={form.otherAllowances}
-                onChange={(e) => setForm((f) => ({ ...f, otherAllowances: Number(e.target.value) }))}
-              />
-            </Field>
-          </div>
+          {deductionComponents.length > 0 && (
+            <div>
+              <p className="mb-3 text-sm font-semibold">Deductions</p>
+              <div className="grid grid-cols-2 gap-4">
+                {deductionComponents.map((component) => (
+                  <Field key={component._id} label={component.name}>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={amounts[component._id] ?? ""}
+                      onChange={(e) => setAmounts((current) => ({ ...current, [component._id]: e.target.value }))}
+                    />
+                  </Field>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="text-sm text-muted-foreground">
-            Monthly gross: <span className="font-medium text-foreground">₹{total.toLocaleString()}</span>
+            Monthly gross earnings: <span className="font-medium text-foreground">₹{grossEarnings.toLocaleString()}</span>
           </p>
           <SaveBar submitting={submitting} />
         </form>

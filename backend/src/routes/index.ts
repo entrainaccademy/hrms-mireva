@@ -7,6 +7,9 @@ import employeeRoutes from "./employee.routes";
 import dashboardRoutes from "./dashboard.routes";
 import leaveRoutes from "./leave.routes";
 import shiftRoutes from "./shift.routes";
+import payslipRoutes from "./payslip.routes";
+import payrollRoutes from "./payroll.routes";
+import attendanceRoutes from "./attendance.routes";
 
 const router = Router();
 
@@ -18,5 +21,8 @@ router.use("/employees", employeeRoutes);
 router.use("/dashboard", dashboardRoutes);
 router.use("/leave", leaveRoutes);
 router.use("/shifts", shiftRoutes);
+router.use("/payslips", payslipRoutes);
+router.use("/payroll", payrollRoutes);
+router.use("/attendance", attendanceRoutes);
 
 export default router;
