@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { CalendarCheck, Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
@@ -28,16 +28,20 @@ export default function AttendancePage() {
   const [correctionValue, setCorrectionValue] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
   const [correcting, setCorrecting] = useState(false);
-  const [date, setDate] = useState(todayStr());
+  const [date, setDate] = useState("");
   const [status, setStatus] = useState<"all" | "late" | "not-checked-out">("all");
   const [department, setDepartment] = useState("");
+
+  useEffect(() => {
+    startTransition(() => setDate(todayStr()));
+  }, []);
 
   const params = new URLSearchParams();
   params.set("from", date);
   params.set("to", date);
   if (status !== "all") params.set("status", status);
   if (department) params.set("department", department);
-  const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>(admin ? `/attendance?${params}` : null);
+  const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>(admin && date ? `/attendance?${params}` : null);
   const { data: departmentsData } = useApi<{ departments: Department[] }>(admin ? "/departments" : null);
   const { data: workplacesData, reload: reloadWorkplaces } = useApi<{ workplaces: Workplace[] }>(admin ? "/attendance/workplaces" : null);
   const records = data?.attendance ?? [];

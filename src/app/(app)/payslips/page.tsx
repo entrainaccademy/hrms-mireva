@@ -27,7 +27,7 @@ export default function PayslipsPage() {
   const [generateOpen, setGenerateOpen] = useState(false);
   const [action, setAction] = useState<Action>(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ employee: "", month: String(new Date().getMonth() + 1), year: String(new Date().getFullYear()) });
+  const [form, setForm] = useState({ employee: "", month: "", year: "" });
 
   const { data, loading, error, reload } = useApi<{ payslips: Payslip[] }>("/payslips");
   const { data: employeesData } = useApi<{ employees: Employee[] }>(admin ? "/employees?limit=200" : null);
@@ -73,7 +73,7 @@ export default function PayslipsPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">{admin ? "Payslips" : "My payslips"}</h1>
-        {admin && <Button onClick={() => setGenerateOpen(true)} disabled={employees.length === 0}><Plus /> Generate payslip</Button>}
+        {admin && <Button onClick={() => { const now = new Date(); setForm((f) => ({ ...f, month: String(now.getMonth() + 1), year: String(now.getFullYear()) })); setGenerateOpen(true); }} disabled={employees.length === 0}><Plus /> Generate payslip</Button>}
       </div>
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
         <Table className="min-w-[900px]">
@@ -151,7 +151,7 @@ export default function PayslipsPage() {
                 <Label htmlFor="payslipYear">Year</Label>
                 <select id="payslipYear" value={form.year} onChange={(event) => setForm((f) => ({ ...f, year: event.target.value }))} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base">
                   {Array.from({ length: 6 }).map((_, index) => {
-                    const year = new Date().getFullYear() - 2 + index;
+                    const year = (Number(form.year) || 2026) - 2 + index;
                     return <option key={year} value={year}>{year}</option>;
                   })}
                 </select>
