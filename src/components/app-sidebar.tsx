@@ -56,9 +56,9 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader>
-        <div className="flex items-center gap-2 px-2 py-1.5">
-          <Image src="/logo.png" alt="Mireva" width={24} height={33} />
+      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-2 py-0">
+        <div className="flex items-center gap-2 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+          <Image src="/logo.png" alt="Mireva" width={40} height={55} className="h-auto w-6 shrink-0 group-data-[collapsible=icon]:w-8" />
           <span className="font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
             Mireva HRMS
           </span>
@@ -75,6 +75,7 @@ export function AppSidebar() {
                     render={<Link href={item.href} />}
                     isActive={pathname.startsWith(item.href)}
                     tooltip={item.label}
+                    className="[&_svg]:text-primary data-active:[&_svg]:text-sidebar-primary-foreground"
                   >
                     <item.icon />
                     <span>{item.label}</span>
@@ -94,6 +95,7 @@ export function AppSidebar() {
                     render={<Link href={item.href} />}
                     isActive={pathname.startsWith(item.href)}
                     tooltip={item.label}
+                    className="[&_svg]:text-primary data-active:[&_svg]:text-sidebar-primary-foreground"
                   >
                     <item.icon />
                     <span>{item.label}</span>
@@ -104,9 +106,9 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="border-t border-sidebar-border py-3">
         <SidebarMenu>
-          <SidebarMenuItem>
+          <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
             <SidebarMenuButton tooltip={employee?.email}>
               <span className="truncate">
                 {employee ? `${employee.firstName} ${employee.lastName}` : ""}
@@ -116,7 +118,7 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton onClick={logout} tooltip="Log out">
               <LogOut />
-              <span>Log out</span>
+              <span className="group-data-[collapsible=icon]:hidden">Log out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

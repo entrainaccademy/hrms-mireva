@@ -27,6 +27,7 @@ export async function listEmployees(req: Request, res: Response) {
 
   const [employees, total] = await Promise.all([
     Employee.find(filter)
+      .select("-photoUrl")
       .populate("department", "name")
       .populate("designation", "title")
       .sort({ createdAt: -1 })
@@ -47,7 +48,11 @@ export async function createEmployee(req: Request, res: Response) {
   const passwordHash = password ? await bcrypt.hash(password, 10) : undefined;
 
   const employee = await Employee.create({ ...rest, employeeId, passwordHash });
-  res.status(201).json({ employee });
+  const employeePayload = employee.toObject();
+  delete employeePayload.passwordHash;
+  delete employeePayload.aadhaarNumber;
+  delete employeePayload.panNumber;
+  res.status(201).json({ employee: employeePayload });
 }
 
 export async function getEmployee(req: Request, res: Response) {
@@ -85,4 +90,19 @@ export async function deactivateEmployee(req: Request, res: Response) {
     return;
   }
   res.json({ employee });
+}
+
+export async function permanentlyDeleteEmployee(req: Request, res: Response) {
+  if (req.auth?.employeeId === req.params.id) {
+    res.status(409).json({ message: "You cannot delete your own account" });
+    return;
+  }
+  const employee = await Employee.findById(req.params.id);
+  if (!employee) { res.status(404).json({ message: "Employee not found" }); return; }
+  if (await Employee.exists({ reportingManager: employee._id })) {
+    res.status(409).json({ message: "Reassign employees reporting to this person before deleting them" });
+    return;
+  }
+  await employee.deleteOne();
+  res.json({ message: "Employee deleted" });
 }

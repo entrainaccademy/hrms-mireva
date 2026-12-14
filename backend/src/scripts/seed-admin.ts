@@ -3,15 +3,23 @@ import { connectDb } from "../config/db.config";
 import { Employee } from "../models/employee.model";
 import { formatEmployeeId, nextSequence } from "../utils/sequence.util";
 
-const EMAIL = process.env.SEED_ADMIN_EMAIL ?? "admin@mirevacafe.com";
-const PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? "ChangeMe123!";
+const EMAIL = process.env.SEED_ADMIN_EMAIL ?? "admin@gmail.com";
+const PASSWORD = process.env.SEED_ADMIN_PASSWORD;
 
 async function run() {
+  if (!PASSWORD) throw new Error("SEED_ADMIN_PASSWORD is not set");
   await connectDb();
 
-  const existing = await Employee.findOne({ email: EMAIL });
+  const existing = await Employee.findOne({
+    $or: [{ email: EMAIL }, { email: "admin@mirevacafe.com" }],
+    role: "super_admin",
+  });
   if (existing) {
-    console.log(`Super admin already exists: ${EMAIL}`);
+    existing.email = EMAIL;
+    existing.passwordHash = await bcrypt.hash(PASSWORD, 10);
+    existing.employmentStatus = "active";
+    await existing.save();
+    console.log(`Super admin updated: ${EMAIL}`);
     process.exit(0);
   }
 
@@ -29,7 +37,7 @@ async function run() {
     passwordHash,
   });
 
-  console.log(`Super admin created: ${EMAIL} / ${PASSWORD}`);
+  console.log(`Super admin created: ${EMAIL}`);
   process.exit(0);
 }
 

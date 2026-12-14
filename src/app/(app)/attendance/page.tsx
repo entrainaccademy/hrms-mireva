@@ -6,7 +6,6 @@ export default function AttendancePage() {
     <ComingSoon
       icon={CalendarCheck}
       title="Attendance"
-      description="Check-ins, GPS/selfie verification and corrections."
     />
   );
 }

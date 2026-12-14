@@ -22,6 +22,8 @@ interface DashboardSummary {
   inactiveEmployees: number;
   departmentCount: number;
   employeesByDepartment: { department: string; count: number }[];
+  pendingLeaveRequests: number;
+  onLeaveToday: number;
 }
 
 export default function DashboardPage() {
@@ -31,7 +33,6 @@ export default function DashboardPage() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">Overview of Mireva Café operations</p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -40,9 +41,9 @@ export default function DashboardPage() {
         <StatCard label="Inactive" icon={UserX} value={data?.inactiveEmployees} loading={loading} />
         <StatCard label="Departments" icon={Building2} value={data?.departmentCount} loading={loading} />
         <StatCard label="Today's attendance" icon={CalendarCheck} comingSoon />
-        <StatCard label="Pending leave requests" icon={CalendarDays} comingSoon />
+        <StatCard label="Pending leave requests" icon={CalendarDays} value={data?.pendingLeaveRequests} loading={loading} />
         <StatCard label="Monthly payroll" icon={Wallet} comingSoon />
-        <StatCard label="On leave today" icon={Clock} comingSoon />
+        <StatCard label="On leave today" icon={Clock} value={data?.onLeaveToday} loading={loading} />
       </div>
 
       <Card>

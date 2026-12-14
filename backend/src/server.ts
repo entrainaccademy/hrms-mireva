@@ -2,14 +2,17 @@ import { env } from "./config/env.config";
 import { connectDb } from "./config/db.config";
 import app from "./app";
 
-async function start() {
-  await connectDb();
-  app.listen(env.port, () => {
-    console.log(`API running on http://localhost:${env.port} (${env.nodeEnv})`);
-  });
+app.listen(env.port, () => {
+  console.log(`API running on http://localhost:${env.port} (${env.nodeEnv})`);
+});
+
+async function connectWithRetry() {
+  try {
+    await connectDb();
+  } catch (err) {
+    console.error("Database connection failed:", err instanceof Error ? err.message : err);
+    setTimeout(connectWithRetry, 5000);
+  }
 }
 
-start().catch((err) => {
-  console.error("Failed to start server:", err.message);
-  process.exit(1);
-});
+void connectWithRetry();

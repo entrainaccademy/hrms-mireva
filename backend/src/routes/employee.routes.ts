@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   createEmployee,
   deactivateEmployee,
+  permanentlyDeleteEmployee,
   getEmployee,
   listEmployees,
   updateEmployee,
@@ -19,5 +20,6 @@ router.get("/:id", getEmployee);
 router.post("/", authorize("super_admin", "hr_admin"), validateBody(createEmployeeSchema), createEmployee);
 router.patch("/:id", authorize("super_admin", "hr_admin"), validateBody(updateEmployeeSchema), updateEmployee);
 router.delete("/:id", authorize("super_admin", "hr_admin"), deactivateEmployee);
+router.delete("/:id/permanent", authorize("super_admin", "hr_admin"), permanentlyDeleteEmployee);
 
 export default router;

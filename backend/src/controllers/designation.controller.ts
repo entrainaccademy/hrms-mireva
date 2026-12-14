@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { Designation } from "../models/designation.model";
+import { Employee } from "../models/employee.model";
 
 export async function listDesignations(req: Request, res: Response) {
   const filter = req.query.department ? { department: String(req.query.department) } : {};
@@ -44,4 +45,15 @@ export async function deleteDesignation(req: Request, res: Response) {
     return;
   }
   res.json({ designation });
+}
+
+export async function permanentlyDeleteDesignation(req: Request, res: Response) {
+  const designation = await Designation.findById(req.params.id);
+  if (!designation) { res.status(404).json({ message: "Designation not found" }); return; }
+  if (await Employee.exists({ designation: designation._id })) {
+    res.status(409).json({ message: "Remove this designation from employees before deleting it" });
+    return;
+  }
+  await designation.deleteOne();
+  res.json({ message: "Designation deleted" });
 }

@@ -14,12 +14,12 @@ interface StatCardProps {
 export function StatCard({ label, value, icon: Icon, loading, comingSoon }: StatCardProps) {
   return (
     <Card>
-      <CardContent className="flex items-center gap-4 py-2">
+      <CardContent className="flex min-h-28 items-center gap-4 py-3">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <Icon className="size-5" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-xs text-muted-foreground">{label}</span>
+          <span className="text-sm text-muted-foreground">{label}</span>
           {loading ? (
             <Skeleton className="mt-1 h-6 w-16" />
           ) : comingSoon ? (

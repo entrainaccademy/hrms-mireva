@@ -1,25 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, UserX } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, UserX } from "lucide-react";
 import { useApi } from "@/lib/use-api";
+import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { Department, Designation, Employee, Role } from "@/lib/types";
+import type { Department, Designation, Employee, PreviousExperience } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import {
   Dialog,
@@ -31,13 +31,6 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/empty-state";
 
-const ROLES: { value: Role; label: string }[] = [
-  { value: "super_admin", label: "Super Admin" },
-  { value: "hr_admin", label: "HR Admin" },
-  { value: "manager", label: "Manager" },
-  { value: "accountant", label: "Accountant" },
-];
-
 const statusVariant: Record<Employee["employmentStatus"], "default" | "secondary" | "destructive"> = {
   active: "default",
   inactive: "secondary",
@@ -45,14 +38,30 @@ const statusVariant: Record<Employee["employmentStatus"], "default" | "secondary
   resigned: "secondary",
 };
 
+const detailSections = [
+  { id: "profile", label: "Profile" },
+  { id: "address", label: "Address" },
+  { id: "experience", label: "Previous experience" },
+  { id: "bank", label: "Bank details" },
+  { id: "emergency", label: "Emergency contact" },
+  { id: "salary", label: "Salary structure" },
+  { id: "documents", label: "Documents" },
+] as const;
+
+type DetailSection = (typeof detailSections)[number]["id"];
+
 export default function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const { employee: currentEmployee } = useAuth();
   const { data, loading, reload } = useApi<{ employee: Employee }>(`/employees/${id}`);
   const { data: departmentsData } = useApi<{ departments: Department[] }>("/departments");
   const { data: designationsData } = useApi<{ designations: Designation[] }>("/designations");
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [activeSection, setActiveSection] = useState<DetailSection>("profile");
 
   async function handleDeactivate() {
     setDeactivating(true);
@@ -65,6 +74,18 @@ export default function EmployeeDetailPage() {
       toast.error(err instanceof ApiError ? err.message : "Failed to deactivate employee");
     } finally {
       setDeactivating(false);
+    }
+  }
+
+  async function handleDelete() {
+    setDeleting(true);
+    try {
+      await apiFetch(`/employees/${id}/permanent`, { method: "DELETE" });
+      toast.success("Employee deleted");
+      router.push("/employees");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete employee");
+      setDeleting(false);
     }
   }
 
@@ -90,6 +111,7 @@ export default function EmployeeDetailPage() {
           <Button variant="ghost" size="icon" onClick={() => router.push("/employees")}>
             <ArrowLeft />
           </Button>
+          {employee.photoUrl && <Image src={employee.photoUrl} alt={`${employee.firstName} ${employee.lastName}`} width={52} height={52} unoptimized className="size-13 rounded-full object-cover" />}
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-semibold tracking-tight">
@@ -104,40 +126,49 @@ export default function EmployeeDetailPage() {
             </p>
           </div>
         </div>
-        {employee.employmentStatus === "active" && (
-          <Button variant="destructive" onClick={() => setDeactivateOpen(true)}>
-            <UserX /> Deactivate
-          </Button>
-        )}
+        {(currentEmployee?.role === "super_admin" || currentEmployee?.role === "hr_admin") && <div className="flex flex-wrap gap-2">
+          {employee.employmentStatus === "active" && <Button variant="outline" onClick={() => setDeactivateOpen(true)}><UserX /> Deactivate</Button>}
+          {employee._id !== currentEmployee?.id && <Button variant="destructive" onClick={() => setDeleteOpen(true)}><Trash2 /> Delete</Button>}
+        </div>}
       </div>
 
-      <Tabs defaultValue="profile">
-        <TabsList>
-          <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="bank">Bank details</TabsTrigger>
-          <TabsTrigger value="emergency">Emergency contact</TabsTrigger>
-          <TabsTrigger value="salary">Salary structure</TabsTrigger>
-          <TabsTrigger value="documents">Documents</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="profile">
+      <div className="grid overflow-hidden rounded-xl border bg-card shadow-sm lg:grid-cols-[220px_minmax(0,1fr)]">
+        <aside className="border-b bg-muted/50 p-5 lg:border-r lg:border-b-0">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Employee details</p>
+          <nav aria-label="Employee sections" className="flex flex-wrap gap-2 lg:flex-col">
+            {detailSections.map((section) => (
+              <button key={section.id} type="button" aria-current={activeSection === section.id ? "page" : undefined} onClick={() => setActiveSection(section.id)} className={`rounded-lg px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground ${activeSection === section.id ? "bg-accent font-medium text-primary" : "text-muted-foreground"}`}>
+                {section.label}
+              </button>
+            ))}
+          </nav>
+        </aside>
+        <div className="min-w-0 p-5 sm:p-8">
+          <h2 className="mb-5 text-xl font-semibold">{detailSections.find((section) => section.id === activeSection)?.label}</h2>
+          <div hidden={activeSection !== "profile"}>
           <ProfileForm
             employee={employee}
             departments={departmentsData?.departments ?? []}
             designations={designationsData?.designations ?? []}
             onSaved={reload}
           />
-        </TabsContent>
-        <TabsContent value="bank">
+          </div>
+          <div hidden={activeSection !== "address"}>
+          <AddressForm employee={employee} onSaved={reload} />
+          </div>
+          <div hidden={activeSection !== "experience"}>
+          <ExperienceForm employee={employee} onSaved={reload} />
+          </div>
+          <div hidden={activeSection !== "bank"}>
           <BankDetailsForm employee={employee} onSaved={reload} />
-        </TabsContent>
-        <TabsContent value="emergency">
+          </div>
+          <div hidden={activeSection !== "emergency"}>
           <EmergencyContactForm employee={employee} onSaved={reload} />
-        </TabsContent>
-        <TabsContent value="salary">
+          </div>
+          <div hidden={activeSection !== "salary"}>
           <SalaryStructureForm employee={employee} onSaved={reload} />
-        </TabsContent>
-        <TabsContent value="documents">
+          </div>
+          <div hidden={activeSection !== "documents"}>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Documents</CardTitle>
@@ -163,8 +194,9 @@ export default function EmployeeDetailPage() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-      </Tabs>
+          </div>
+        </div>
+      </div>
 
       <Dialog open={deactivateOpen} onOpenChange={setDeactivateOpen}>
         <DialogContent>
@@ -183,6 +215,18 @@ export default function EmployeeDetailPage() {
               {deactivating && <Loader2 className="animate-spin" />}
               Deactivate
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={deleteOpen} onOpenChange={(open) => { if (!deleting) setDeleteOpen(open); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete employee</DialogTitle>
+            <DialogDescription>Delete {employee.firstName} {employee.lastName} permanently? This removes their profile and login. Reassign any employees reporting to them first.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={deleting}>Cancel</Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>{deleting && <Loader2 className="size-4 animate-spin" />} Delete employee</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -217,17 +261,15 @@ function ProfileForm({
     lastName: employee.lastName,
     email: employee.email,
     phone: employee.phone ?? "",
-    address: employee.address ?? "",
     joiningDate: employee.joiningDate.slice(0, 10),
-    role: employee.role,
-    department: typeof employee.department === "object" ? employee.department?._id ?? "" : "",
-    designation: typeof employee.designation === "object" ? employee.designation?._id ?? "" : "",
+    department: typeof employee.department === "object" ? employee.department?._id ?? "" : employee.department ?? "",
+    designation: typeof employee.designation === "object" ? employee.designation?._id ?? "" : employee.designation ?? "",
     employmentStatus: employee.employmentStatus,
   });
   const [submitting, setSubmitting] = useState(false);
 
   const filteredDesignations = designations.filter(
-    (d) => typeof d.department === "object" && d.department._id === form.department,
+    (d) => (typeof d.department === "object" ? d.department._id : d.department) === form.department,
   );
 
   async function handleSubmit(e: React.FormEvent) {
@@ -265,7 +307,6 @@ function ProfileForm({
             </Field>
             <Field label="Last name">
               <Input
-                required
                 value={form.lastName}
                 onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
               />
@@ -282,17 +323,12 @@ function ProfileForm({
             </Field>
             <Field label="Phone">
               <Input
+                required
                 value={form.phone}
                 onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
               />
             </Field>
           </div>
-          <Field label="Address">
-            <Input
-              value={form.address}
-              onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
-            />
-          </Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Joining date">
               <Input
@@ -302,17 +338,11 @@ function ProfileForm({
                 onChange={(e) => setForm((f) => ({ ...f, joiningDate: e.target.value }))}
               />
             </Field>
-            <Field label="Role">
-              <Select value={form.role} onValueChange={(v) => v && setForm((f) => ({ ...f, role: v as Role }))}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+            <Field label="Employment status">
+              <Select value={form.employmentStatus} onValueChange={(v) => v && setForm((f) => ({ ...f, employmentStatus: v as Employee["employmentStatus"] }))}>
+                <SelectTrigger><span className="capitalize">{form.employmentStatus}</span></SelectTrigger>
                 <SelectContent>
-                  {ROLES.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>
-                      {r.label}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Inactive</SelectItem><SelectItem value="resigned">Resigned</SelectItem><SelectItem value="terminated">Terminated</SelectItem>
                 </SelectContent>
               </Select>
             </Field>
@@ -325,9 +355,7 @@ function ProfileForm({
                   setForm((f) => ({ ...f, department: !v || v === "none" ? "" : v, designation: "" }))
                 }
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Unassigned" />
-                </SelectTrigger>
+                <SelectTrigger><span className="truncate">{departments.find((d) => d._id === form.department)?.name ?? "Unassigned"}</span></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Unassigned</SelectItem>
                   {departments.map((d) => (
@@ -344,9 +372,7 @@ function ProfileForm({
                 onValueChange={(v) => setForm((f) => ({ ...f, designation: !v || v === "none" ? "" : v }))}
                 disabled={!form.department}
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Unassigned" />
-                </SelectTrigger>
+                <SelectTrigger><span className="truncate">{filteredDesignations.find((d) => d._id === form.designation)?.title ?? "Unassigned"}</span></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Unassigned</SelectItem>
                   {filteredDesignations.map((d) => (
@@ -358,27 +384,79 @@ function ProfileForm({
               </Select>
             </Field>
           </div>
-          <Field label="Employment status">
-            <Select
-              value={form.employmentStatus}
-              onValueChange={(v) => v && setForm((f) => ({ ...f, employmentStatus: v as Employee["employmentStatus"] }))}
-            >
-              <SelectTrigger className="max-w-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
-                <SelectItem value="resigned">Resigned</SelectItem>
-                <SelectItem value="terminated">Terminated</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
           <SaveBar submitting={submitting} />
         </form>
       </CardContent>
     </Card>
   );
+}
+
+function AddressForm({ employee, onSaved }: { employee: Employee; onSaved: () => void }) {
+  const [form, setForm] = useState({ address: employee.address ?? "", city: employee.city ?? "", state: employee.state ?? "", pincode: employee.pincode ?? "" });
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    try {
+      await apiFetch(`/employees/${employee._id}`, { method: "PATCH", body: JSON.stringify({ ...form, pincode: form.pincode || undefined }) });
+      toast.success("Address updated");
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Failed to update address");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return <Card><CardContent className="pt-6"><form onSubmit={handleSubmit} className="flex flex-col gap-5">
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Street address"><Input value={form.address} onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))} /></Field>
+      <Field label="City"><Input value={form.city} onChange={(event) => setForm((current) => ({ ...current, city: event.target.value }))} /></Field>
+      <Field label="State"><Input value={form.state} onChange={(event) => setForm((current) => ({ ...current, state: event.target.value }))} /></Field>
+      <Field label="PIN code"><Input inputMode="numeric" maxLength={6} pattern="[0-9]{6}" title="Enter a 6-digit PIN code" value={form.pincode} onChange={(event) => setForm((current) => ({ ...current, pincode: event.target.value }))} /></Field>
+    </div>
+    <SaveBar submitting={submitting} />
+  </form></CardContent></Card>;
+}
+
+function ExperienceForm({ employee, onSaved }: { employee: Employee; onSaved: () => void }) {
+  const [entries, setEntries] = useState<PreviousExperience[]>(employee.previousExperience ?? []);
+  const [submitting, setSubmitting] = useState(false);
+
+  function update(index: number, key: keyof PreviousExperience, value: string) {
+    setEntries((current) => current.map((entry, itemIndex) => itemIndex === index ? { ...entry, [key]: value } : entry));
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    try {
+      await apiFetch(`/employees/${employee._id}`, { method: "PATCH", body: JSON.stringify({ previousExperience: entries.map((entry) => ({ ...entry, startDate: entry.startDate || undefined, endDate: entry.endDate || undefined, description: entry.description || undefined })) }) });
+      toast.success("Previous experience updated");
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Failed to update experience");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return <Card><CardContent className="pt-6"><form onSubmit={handleSubmit} className="flex flex-col gap-5">
+    <div className="flex justify-end"><Button type="button" variant="outline" onClick={() => setEntries((current) => [...current, { company: "", jobTitle: "", startDate: "", endDate: "", description: "" }])}><Plus className="size-4" /> Add experience</Button></div>
+    {entries.length === 0 && <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">No previous experience added.</p>}
+    {entries.map((entry, index) => <div key={index} className="rounded-lg border p-4">
+      <div className="mb-4 flex items-center justify-between"><h3 className="font-semibold">Experience {index + 1}</h3><Button type="button" size="icon" variant="ghost" aria-label={`Remove experience ${index + 1}`} onClick={() => setEntries((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 className="size-4" /></Button></div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Company"><Input required value={entry.company} onChange={(event) => update(index, "company", event.target.value)} /></Field>
+        <Field label="Job title"><Input required value={entry.jobTitle} onChange={(event) => update(index, "jobTitle", event.target.value)} /></Field>
+        <Field label="Start date"><Input type="date" value={entry.startDate?.slice(0, 10) ?? ""} onChange={(event) => update(index, "startDate", event.target.value)} /></Field>
+        <Field label="End date"><Input type="date" value={entry.endDate?.slice(0, 10) ?? ""} onChange={(event) => update(index, "endDate", event.target.value)} /></Field>
+        <Field label="Description"><Input value={entry.description ?? ""} onChange={(event) => update(index, "description", event.target.value)} /></Field>
+      </div>
+    </div>)}
+    <SaveBar submitting={submitting} />
+  </form></CardContent></Card>;
 }
 
 function BankDetailsForm({ employee, onSaved }: { employee: Employee; onSaved: () => void }) {

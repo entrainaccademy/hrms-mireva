@@ -31,6 +31,14 @@ interface EmployeeDocument {
   uploadedAt: Date;
 }
 
+interface PreviousExperience {
+  company: string;
+  jobTitle: string;
+  startDate?: Date;
+  endDate?: Date;
+  description?: string;
+}
+
 export interface EmployeeDoc {
   _id: Types.ObjectId;
   employeeId: string;
@@ -51,7 +59,13 @@ export interface EmployeeDoc {
   salaryStructure?: SalaryStructure;
   documents: EmployeeDocument[];
   address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  previousExperience: PreviousExperience[];
   dateOfBirth?: Date;
+  aadhaarNumber?: string;
+  panNumber?: string;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidate: string): Promise<boolean>;
@@ -95,11 +109,22 @@ const employeeDocumentSchema = new Schema<EmployeeDocument>(
   { _id: false },
 );
 
+const previousExperienceSchema = new Schema<PreviousExperience>(
+  {
+    company: { type: String, required: true, trim: true },
+    jobTitle: { type: String, required: true, trim: true },
+    startDate: { type: Date },
+    endDate: { type: Date },
+    description: { type: String, trim: true },
+  },
+  { _id: false },
+);
+
 const employeeSchema = new Schema<EmployeeDoc>(
   {
     employeeId: { type: String, required: true, unique: true },
     firstName: { type: String, required: true, trim: true },
-    lastName: { type: String, required: true, trim: true },
+    lastName: { type: String, default: "", trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true },
     photoUrl: { type: String },
@@ -115,7 +140,13 @@ const employeeSchema = new Schema<EmployeeDoc>(
     salaryStructure: salaryStructureSchema,
     documents: { type: [employeeDocumentSchema], default: [] },
     address: { type: String, trim: true },
+    city: { type: String, trim: true },
+    state: { type: String, trim: true },
+    pincode: { type: String, trim: true },
+    previousExperience: { type: [previousExperienceSchema], default: [] },
     dateOfBirth: { type: Date },
+    aadhaarNumber: { type: String, trim: true, select: false },
+    panNumber: { type: String, trim: true, uppercase: true, select: false },
   },
   { timestamps: true },
 );

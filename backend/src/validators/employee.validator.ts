@@ -24,12 +24,20 @@ const salaryStructureSchema = z.object({
   otherAllowances: z.number().min(0).default(0),
 });
 
+const previousExperienceSchema = z.object({
+  company: z.string().trim().min(1),
+  jobTitle: z.string().trim().min(1),
+  startDate: z.coerce.date().optional(),
+  endDate: z.coerce.date().optional(),
+  description: z.string().trim().optional(),
+});
+
 export const createEmployeeSchema = z.object({
   firstName: z.string().trim().min(1),
-  lastName: z.string().trim().min(1),
+  lastName: z.string().trim().default(""),
   email: z.string().trim().toLowerCase().email(),
-  phone: z.string().trim().optional(),
-  password: z.string().min(8).optional(),
+  phone: z.string().trim().min(1),
+  password: z.string().min(8),
   role: z.enum(ROLES).default("manager"),
   department: objectId.optional(),
   designation: objectId.optional(),
@@ -37,15 +45,23 @@ export const createEmployeeSchema = z.object({
   joiningDate: z.coerce.date(),
   dateOfBirth: z.coerce.date().optional(),
   address: z.string().trim().optional(),
+  city: z.string().trim().optional(),
+  state: z.string().trim().optional(),
+  pincode: z.string().trim().regex(/^\d{6}$/, "PIN code must be 6 digits").optional(),
+  previousExperience: z.array(previousExperienceSchema).optional(),
+  aadhaarNumber: z.string().regex(/^\d{12}$/, "Aadhaar number must be 12 digits").optional(),
+  panNumber: z.string().trim().toUpperCase().regex(/^[A-Z]{5}\d{4}[A-Z]$/, "Invalid PAN number").optional(),
+  photoUrl: z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "Invalid photo format").max(1_500_000).optional(),
   emergencyContact: emergencyContactSchema.optional(),
   bankDetails: bankDetailsSchema.optional(),
   salaryStructure: salaryStructureSchema.optional(),
 });
 
 export const updateEmployeeSchema = createEmployeeSchema
-  .omit({ password: true, role: true })
+  .omit({ password: true, role: true, lastName: true })
   .partial()
   .extend({
+    lastName: z.string().trim().optional(),
     role: z.enum(ROLES).optional(),
     employmentStatus: z.enum(EMPLOYMENT_STATUSES).optional(),
   });

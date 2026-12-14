@@ -5,6 +5,8 @@ import departmentRoutes from "./department.routes";
 import designationRoutes from "./designation.routes";
 import employeeRoutes from "./employee.routes";
 import dashboardRoutes from "./dashboard.routes";
+import leaveRoutes from "./leave.routes";
+import shiftRoutes from "./shift.routes";
 
 const router = Router();
 
@@ -14,5 +16,7 @@ router.use("/departments", departmentRoutes);
 router.use("/designations", designationRoutes);
 router.use("/employees", employeeRoutes);
 router.use("/dashboard", dashboardRoutes);
+router.use("/leave", leaveRoutes);
+router.use("/shifts", shiftRoutes);
 
 export default router;

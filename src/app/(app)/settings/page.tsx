@@ -6,7 +6,6 @@ export default function SettingsPage() {
     <ComingSoon
       icon={Settings}
       title="Settings"
-      description="Company profile, workplace location and policy configuration."
     />
   );
 }
