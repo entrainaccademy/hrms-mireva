@@ -55,7 +55,7 @@ export async function checkIn(req: Request, res: Response) {
   }
 
   const face = await verifyAttendanceFace(employeeId, selfie);
-  if (!face.ok) { res.status(face.status).json({ message: face.message }); return; }
+  if (!face.ok) { res.status(face.status).json({ code: face.code, message: face.message }); return; }
 
   const now = new Date();
   const [startHour, startMinute] = workplace.shiftStartTime.split(":").map(Number);
@@ -99,7 +99,7 @@ export async function checkOut(req: Request, res: Response) {
   }
 
   const face = await verifyAttendanceFace(employeeId, selfie);
-  if (!face.ok) { res.status(face.status).json({ message: face.message }); return; }
+  if (!face.ok) { res.status(face.status).json({ code: face.code, message: face.message }); return; }
 
   const now = new Date();
   attendance.checkOut = { at: now, latitude, longitude, selfieUrl: selfie, distanceMeters: Math.round(distance), withinRadius, workplace: workplace._id, workplaceName: workplace.name };
