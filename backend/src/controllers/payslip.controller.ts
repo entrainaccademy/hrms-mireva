@@ -1,8 +1,13 @@
 import type { Request, Response } from "express";
+import PDFDocument from "pdfkit";
 import { Employee } from "../models/employee.model";
 import { LeaveRequest } from "../models/leave-request.model";
 import { LeaveType } from "../models/leave-type.model";
 import { Payslip } from "../models/payslip.model";
+import { sendPushToEmployees } from "../utils/push.util";
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const currency = (value: number) => `Rs. ${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 const isPayrollAdmin = (permissions?: readonly string[]) => !!permissions?.includes("MANAGE_PAYSLIPS");
 const dayMs = 24 * 60 * 60 * 1000;
@@ -140,6 +145,67 @@ export async function getPayslip(req: Request, res: Response) {
   res.json({ payslip });
 }
 
+export async function getPayslipPdf(req: Request, res: Response) {
+  const payslip = await Payslip.findById(req.params.id).populate({
+    path: "employee",
+    select: "firstName lastName employeeId designation department",
+    populate: [
+      { path: "designation", select: "title" },
+      { path: "department", select: "name" },
+    ],
+  });
+  if (!payslip) {
+    res.status(404).json({ message: "Payslip not found" });
+    return;
+  }
+  const admin = isPayrollAdmin(req.auth?.permissions);
+  const employee = payslip.employee as unknown as { _id: { toString(): string }; firstName: string; lastName: string; employeeId: string; designation?: { title?: string } | null; department?: { name?: string } | null };
+  const ownsIt = employee._id.toString() === req.auth!.employeeId;
+  if (!admin && !ownsIt) {
+    res.status(403).json({ message: "Insufficient permissions" });
+    return;
+  }
+  if (!admin && payslip.status !== "published") {
+    res.status(404).json({ message: "Payslip not found" });
+    return;
+  }
+
+  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="payslip-${MONTH_NAMES[payslip.month - 1]}-${payslip.year}.pdf"`);
+  doc.pipe(res);
+
+  doc.fontSize(18).text("Mireva HRMS", { continued: false });
+  doc.fontSize(11).fillColor("#555").text(`Payslip for ${MONTH_NAMES[payslip.month - 1]} ${payslip.year}`);
+  doc.moveDown(1.5);
+
+  doc.fillColor("#000").fontSize(11);
+  doc.text(`Employee: ${employee.firstName} ${employee.lastName} (${employee.employeeId})`);
+  if (employee.designation?.title) doc.text(`Designation: ${employee.designation.title}`);
+  if (employee.department?.name) doc.text(`Department: ${employee.department.name}`);
+  doc.text(`Status: ${payslip.status}`);
+  doc.moveDown(1);
+
+  doc.fontSize(13).text("Earnings");
+  doc.moveDown(0.3);
+  doc.fontSize(10).fillColor("#333");
+  for (const item of payslip.earnings) doc.text(`${item.name}: ${currency(item.amount)}`);
+  doc.fillColor("#000").fontSize(11).text(`Gross Earnings: ${currency(payslip.grossEarnings)}`);
+  doc.moveDown(1);
+
+  doc.fontSize(13).text("Deductions");
+  doc.moveDown(0.3);
+  doc.fontSize(10).fillColor("#333");
+  for (const item of payslip.deductions) doc.text(`${item.name}: ${currency(item.amount)}`);
+  doc.text(`Loss of Pay (${payslip.lopDays} day${payslip.lopDays === 1 ? "" : "s"}): ${currency(payslip.lopAmount)}`);
+  doc.fillColor("#000").fontSize(11).text(`Total Deductions: ${currency(payslip.totalDeductions)}`);
+  doc.moveDown(1.5);
+
+  doc.fontSize(14).text(`Net Pay: ${currency(payslip.netPay)}`);
+
+  doc.end();
+}
+
 export async function publishPayslip(req: Request, res: Response) {
   const payslip = await Payslip.findById(req.params.id);
   if (!payslip) {
@@ -154,6 +220,12 @@ export async function publishPayslip(req: Request, res: Response) {
   payslip.publishedAt = new Date();
   await payslip.save();
   res.json({ payslip });
+
+  sendPushToEmployees([payslip.employee.toString()], {
+    title: "Payslip published",
+    body: `Your payslip for ${payslip.month}/${payslip.year} is now available.`,
+    data: { type: "payslip-published", payslipId: payslip._id.toString() },
+  }).catch(() => {});
 }
 
 export async function deletePayslip(req: Request, res: Response) {

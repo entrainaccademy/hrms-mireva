@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { Employee } from "../models/employee.model";
 import { LeaveRequest } from "../models/leave-request.model";
 import { LeaveType } from "../models/leave-type.model";
+import { findEmployeeIdsWithPermission, sendPushToEmployees } from "../utils/push.util";
 
 const isAdmin = (permissions?: readonly string[]) => !!permissions?.includes("APPROVE_LEAVE");
 const dayMs = 24 * 60 * 60 * 1000;
@@ -76,6 +77,14 @@ export async function createLeaveRequest(req: Request, res: Response) {
   const days = calendarDays(startDate, endDate) - (req.body.startSession ? 0.5 : 0) - (req.body.endSession ? 0.5 : 0);
   const leaveRequest = await LeaveRequest.create({ employee: employeeId, leaveType: leaveType._id, startDate, endDate, startSession: req.body.startSession, endSession: req.body.endSession, days, reason: req.body.reason });
   res.status(201).json({ leaveRequest });
+
+  findEmployeeIdsWithPermission("APPROVE_LEAVE")
+    .then((approverIds) => sendPushToEmployees(approverIds.filter((id) => id !== employeeId), {
+      title: "Leave request to review",
+      body: `${employee.firstName} ${employee.lastName} requested leave from ${req.body.startDate} to ${req.body.endDate}.`,
+      data: { type: "leave-request", leaveRequestId: leaveRequest._id.toString() },
+    }))
+    .catch(() => {});
 }
 
 export async function decideLeaveRequest(req: Request, res: Response) {
@@ -96,6 +105,12 @@ export async function decideLeaveRequest(req: Request, res: Response) {
   leaveRequest.reviewedAt = new Date();
   await leaveRequest.save();
   res.json({ leaveRequest });
+
+  sendPushToEmployees([leaveRequest.employee.toString()], {
+    title: leaveRequest.status === "approved" ? "Leave approved" : "Leave declined",
+    body: `Your leave request was ${leaveRequest.status}${req.body.reviewNote ? `: ${req.body.reviewNote}` : "."}`,
+    data: { type: "leave-decision", leaveRequestId: leaveRequest._id.toString() },
+  }).catch(() => {});
 }
 
 export async function cancelLeaveRequest(req: Request, res: Response) {

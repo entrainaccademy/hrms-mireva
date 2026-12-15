@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import { FaceEnrollment } from "../models/face-enrollment.model";
 import { Employee } from "../models/employee.model";
+import { sendPushToEmployees } from "../utils/push.util";
 
 export async function myEnrollment(req: Request, res: Response) {
   const enrollment = await FaceEnrollment.findOne({ employee: req.auth!.employeeId }).select("status submittedAt reviewedAt reviewNote").lean();
@@ -36,6 +37,12 @@ export async function reviewEnrollment(req: Request, res: Response) {
   const enrollment = await FaceEnrollment.findOneAndUpdate({ employee: req.params.id, status: "pending" }, { status: decision, reviewedAt: new Date(), reviewedBy: req.auth!.employeeId, reviewNote: reviewNote ?? "" }, { new: true });
   if (!enrollment) { res.status(404).json({ message: "Pending enrollment not found" }); return; }
   res.json({ status: enrollment.status });
+
+  sendPushToEmployees([String(req.params.id)], {
+    title: decision === "approved" ? "Face enrollment approved" : "Face enrollment rejected",
+    body: decision === "approved" ? "You can now use face check-in for attendance." : (reviewNote || "Please resubmit your enrollment."),
+    data: { type: "face-enrollment-review", status: decision },
+  }).catch(() => {});
 }
 
 export async function resetEnrollment(req: Request, res: Response) {

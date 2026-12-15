@@ -24,6 +24,7 @@ interface SalaryStructureItem {
 }
 
 interface EmployeeDocument {
+  _id: Types.ObjectId;
   name: string;
   url: string;
   uploadedAt: Date;
@@ -97,14 +98,11 @@ const salaryStructureItemSchema = new Schema<SalaryStructureItem>(
   { _id: false },
 );
 
-const employeeDocumentSchema = new Schema<EmployeeDocument>(
-  {
-    name: { type: String, required: true, trim: true },
-    url: { type: String, required: true },
-    uploadedAt: { type: Date, default: Date.now },
-  },
-  { _id: false },
-);
+const employeeDocumentSchema = new Schema<EmployeeDocument>({
+  name: { type: String, required: true, trim: true },
+  url: { type: String, required: true },
+  uploadedAt: { type: Date, default: Date.now },
+});
 
 const previousExperienceSchema = new Schema<PreviousExperience>(
   {

@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { Employee } from "../models/employee.model";
 import { LeaveRequest } from "../models/leave-request.model";
 import { NotificationState } from "../models/notification-state.model";
+import { DeviceToken } from "../models/device-token.model";
 
 interface NotificationItem {
   key: string;
@@ -100,4 +101,19 @@ export async function dismissNotification(req: Request, res: Response) {
   if (!items.some((item) => item.key === req.params.key)) { res.status(404).json({ message: "Notification not found" }); return; }
   await NotificationState.updateOne({ employee: req.auth!.employeeId, key: req.params.key }, { $set: { dismissedAt: new Date() } }, { upsert: true });
   res.json({ message: "Notification dismissed" });
+}
+
+export async function registerDevice(req: Request, res: Response) {
+  const { token, platform } = req.body as { token: string; platform: string };
+  await DeviceToken.findOneAndUpdate(
+    { token },
+    { employee: req.auth!.employeeId, platform },
+    { upsert: true, new: true, runValidators: true },
+  );
+  res.status(201).json({ message: "Device registered" });
+}
+
+export async function unregisterDevice(req: Request, res: Response) {
+  await DeviceToken.deleteOne({ token: req.params.token, employee: req.auth!.employeeId });
+  res.json({ message: "Device unregistered" });
 }

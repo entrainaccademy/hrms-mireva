@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { Employee } from "../models/employee.model";
 import { signToken } from "../utils/jwt.util";
+import { consumeRefreshToken, issueRefreshToken, revokeRefreshToken } from "../utils/refresh-token.util";
 import type { LoginInput } from "../validators/auth.validator";
 import { AccessRole } from "../models/access-role.model";
 import { SYSTEM_PERMISSIONS } from "../types/permissions";
@@ -22,9 +23,11 @@ export async function login(req: Request, res: Response) {
   }
 
   const token = signToken({ sub: employee._id.toString(), role: employee.role });
+  const refreshToken = await issueRefreshToken(employee._id.toString());
   const customRole = employee.accessRole ? await AccessRole.findById(employee.accessRole) : null;
   res.json({
     token,
+    refreshToken,
     employee: {
       id: employee._id,
       employeeId: employee.employeeId,
@@ -36,6 +39,29 @@ export async function login(req: Request, res: Response) {
       permissions: customRole ? customRole.permissions : SYSTEM_PERMISSIONS[employee.role],
     },
   });
+}
+
+export async function refreshAccessToken(req: Request, res: Response) {
+  const { refreshToken } = req.body as { refreshToken: string };
+  const employeeId = await consumeRefreshToken(refreshToken);
+  if (!employeeId) {
+    res.status(401).json({ message: "Invalid or expired refresh token" });
+    return;
+  }
+  const employee = await Employee.findById(employeeId);
+  if (!employee || employee.employmentStatus !== "active") {
+    res.status(401).json({ message: "Account is inactive or unavailable" });
+    return;
+  }
+  const token = signToken({ sub: employee._id.toString(), role: employee.role });
+  const nextRefreshToken = await issueRefreshToken(employee._id.toString());
+  res.json({ token, refreshToken: nextRefreshToken });
+}
+
+export async function logout(req: Request, res: Response) {
+  const { refreshToken } = req.body as { refreshToken?: string };
+  if (refreshToken) await revokeRefreshToken(refreshToken);
+  res.json({ message: "Logged out" });
 }
 
 export async function me(req: Request, res: Response) {
@@ -71,4 +97,25 @@ export async function changeMyPassword(req: Request, res: Response) {
   employee.passwordHash = await bcrypt.hash(req.body.newPassword, 10);
   await employee.save();
   res.json({ message: "Password changed" });
+}
+
+export async function uploadMyDocument(req: Request, res: Response) {
+  const { name, url } = req.body as { name: string; url: string };
+  const employee = await Employee.findByIdAndUpdate(
+    req.auth!.employeeId,
+    { $push: { documents: { name, url, uploadedAt: new Date() } } },
+    { new: true, runValidators: true },
+  ).select("documents");
+  if (!employee) { res.status(404).json({ message: "Employee not found" }); return; }
+  res.status(201).json({ documents: employee.documents });
+}
+
+export async function deleteMyDocument(req: Request, res: Response) {
+  const employee = await Employee.findByIdAndUpdate(
+    req.auth!.employeeId,
+    { $pull: { documents: { _id: req.params.id } } },
+    { new: true },
+  ).select("documents");
+  if (!employee) { res.status(404).json({ message: "Employee not found" }); return; }
+  res.json({ documents: employee.documents });
 }

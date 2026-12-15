@@ -24,13 +24,16 @@ Every endpoint in the spec is tagged with which roles can call it. For your app,
 
 ## 3. Authentication
 
-- `POST /api/auth/login` — body `{ "email": "...", "password": "..." }`. Returns `{ token, employee }` on success. `employee` here is a small summary (id, employeeId, name, email, role) — not the full profile.
+- `POST /api/auth/login` — body `{ "email": "...", "password": "..." }`. Returns `{ token, refreshToken, employee }` on success. `employee` here is a small summary (id, employeeId, name, email, role, `accessRole`, `permissions`) — not the full profile.
 - Login fails (`401`) if the email/password is wrong, **or if the employee's account is not `active`** (deactivated employees cannot log in at all, on any client).
-- Store the returned `token` and send it as `Authorization: Bearer <token>` on every other request.
-- **Tokens expire** — default 8 hours (`JWT_EXPIRES_IN` on the backend, admin-configurable, so don't hardcode "8h" anywhere in your app — just handle a `401` from any endpoint by sending the user back to login). **There is no refresh-token endpoint.** When a token expires, the user has to log in again. Build your app expecting this.
+- Store `token` and send it as `Authorization: Bearer <token>` on every other request.
+- **Access tokens expire** — default 8 hours (admin-configurable). **Refresh tokens now exist**: `POST /api/auth/refresh` with `{ "refreshToken": "..." }` returns a new `{ token, refreshToken }` pair. The refresh token is single-use and rotates on every call — always persist the *new* `refreshToken` you get back, discard the old one. It's valid for 30 days from issuance. If `/auth/refresh` itself returns `401`, the refresh token is expired/invalid/already used — send the user back to login.
+- `POST /api/auth/logout` with `{ "refreshToken": "..." }` (optional body) revokes that refresh token server-side. Call this when the user explicitly logs out, and also unregister their push token first (see §11).
 - `GET /api/auth/me` — returns the same small summary for whoever the current token belongs to. Good for a quick "am I still logged in" check on app launch.
-- For the full profile (phone, address, bank details, salary, etc.), use `GET /api/employees/{id}` with the id from login/`/auth/me`.
-- Every role (`super_admin`, `hr_admin`, `manager`, `accountant`) can use the self-service endpoints below — there's no separate "employee" role. Whoever logs in just sees their own data on self-service endpoints, and admins additionally get access to admin-only endpoints (which your app has no reason to call).
+- `PATCH /api/auth/me` — **self profile edit now exists**: body `{ firstName, lastName, email, phone }` (all required by the validator — send the current values for fields you aren't changing).
+- `PATCH /api/auth/password` — change your own password: `{ currentPassword, newPassword }`.
+- For the full profile (address, bank details, salary, documents, etc.), use `GET /api/employees/{id}` with the id from login/`/auth/me`.
+- **Permissions changed from fixed roles to a flexible permission list.** Don't hardcode checks like `role === "hr_admin"` anymore — an admin can now grant any employee a custom set of permissions via an `AccessRole`. Always check `employee.permissions.includes("SOME_PERMISSION")` from the login/`/auth/me` response instead. The permissions relevant to your app: `REQUEST_LEAVE` (can apply for leave), `APPROVE_LEAVE` (can approve/reject others' leave — if present, also show them the "leave requests to review" notifications). Every logged-in employee can use the self-service endpoints below regardless of permissions — permissions only gate admin actions your app has no reason to call.
 
 ## 4. Attendance — the core of your app
 
@@ -71,7 +74,17 @@ Both take the same body shape:
 - Manual corrections to a punch time are an **admin-only** action (`PATCH /api/attendance/{id}/correct`), done from the web app with a mandatory reason. Your app has no "edit my attendance" feature — if an employee punched wrong, they contact HR.
 - Multi-location support exists in the backend (an employee is matched to whichever configured workplace is nearest), but right now there is only one workplace. Don't build UI around picking a location.
 
-## 5. Leave
+## 5. Face enrollment — may now block attendance check-in/out
+
+A face-recognition layer has been added on top of attendance. **This is not yet fully working in production** — the backend code exists, but the external face-verification service it depends on isn't deployed/configured yet, so check-in/check-out may currently fail with a `503` and code `FACE_VERIFIER_NOT_CONFIGURED` for any employee with an approved enrollment. Ask the backend team for current status before relying on this in a release build. The flow, once it's live:
+
+1. `GET /api/attendance/face-enrollment/me` — returns `{ enrollment: null }` if the employee has never enrolled, or `{ enrollment: { status, submittedAt, reviewedAt, reviewNote } }` where `status` is `"pending"`, `"approved"`, or `"rejected"`.
+2. `POST /api/attendance/face-enrollment/me` — body `{ "capture": "data:image/jpeg;base64,..." }` (same live-camera-only rule as attendance selfies). Submits/resubmits an enrollment for HR review; sets status to `pending`. Returns `409` if already `approved` (ask HR to reset it) or already `pending`.
+3. HR reviews it from the web app (approve/reject) — not something your app does.
+4. Once `approved`, every `check-in`/`check-out` call additionally runs a face-match + liveness check against the approved enrollment photo. Possible new failure codes on those endpoints (in the JSON error body's `code` field): `FACE_ENROLLMENT_REQUIRED` (403 — employee hasn't been approved yet, direct them to enroll), `FACE_VERIFIER_NOT_CONFIGURED` / `FACE_VERIFIER_UNAVAILABLE` (503 — not your bug, show "try again later / contact HR"), `FACE_LIVENESS_FAILED` / `FACE_MISMATCH` (403 — ask the user to retry the selfie).
+5. Build your UI to show enrollment status prominently (e.g., a banner: "Face enrollment pending HR review" / "Face enrollment rejected: resubmit") since an employee can't meaningfully use attendance without an approved enrollment once this is fully live.
+
+## 6. Leave
 
 - `GET /api/leave/types` — list of leave types (e.g. "Casual Leave", "Sick Leave"), each with `isPaid`. Show these as options when an employee requests leave. Inactive types (`isActive: false`) shouldn't be selectable for new requests.
 - `POST /api/leave/requests` — apply for leave as the logged-in employee:
@@ -91,19 +104,31 @@ Both take the same body shape:
 - Approving/rejecting leave is admin-only — not something your app does.
 - Business note: a leave type's `isPaid: false` flag means that leave feeds automatically into payroll's "Loss of Pay" calculation for that employee's payslip. Your app doesn't need to do anything about this — just display the leave type name/paid status; payroll handles the rest.
 
-## 6. Payslips
+## 7. Payslips
 
 - `GET /api/payslips` — non-admins only ever see their own **published** payslips (drafts are invisible to employees by design — a draft might still change). Optionally filter with `month`/`year` query params.
 - `GET /api/payslips/{id}` — full breakdown of one payslip: `earnings` (array of `{name, amount}` — e.g. Basic Pay, HRA, DA — configured per-employee by HR), `grossEarnings`, `deductions` (any fixed per-employee deductions), `lopDays`/`lopAmount` (Loss of Pay, computed from unpaid leave that month), `totalDeductions`, `netPay`.
-- There is no PDF-generation endpoint. The admin web app renders a print-friendly HTML view and uses the browser's "print to PDF." If your app needs a downloadable PDF, you'll need to render the same fields into a PDF client-side, or ask the backend team to add a PDF export endpoint — it doesn't exist yet.
-- Generating and publishing payslips is entirely admin-driven (done once a month from the web app). Your app is read-only here.
+- **`GET /api/payslips/{id}/pdf` now exists** — streams a ready-made PDF (`Content-Type: application/pdf`, with a `Content-Disposition: attachment` filename). Same ownership rules as `GET /api/payslips/{id}`: owner or admin, and non-admins only for `published` payslips. Use this directly instead of rendering your own PDF.
+- Generating and publishing payslips is entirely admin-driven (done once a month from the web app). Your app is read-only here. You'll get a push notification (see §9) when one of your payslips is published.
 
-## 7. Employee profile
+## 8. Employee profile
 
 - `GET /api/employees/{id}` with your own id (from login) gets the full profile: contact info, department/designation (populated objects with names), bank details, salary structure, documents, etc.
-- Editing your own profile is **not currently supported by any endpoint** — `PATCH /api/employees/{id}` is admin-only (`super_admin`/`hr_admin`). If "edit my profile" is a requirement for your app, that's new backend work to scope with the backend team, not something you can call today.
+- Self-edit now exists: see `PATCH /api/auth/me` and `PATCH /api/auth/password` in §3.
+- **Document upload now exists, self-service:**
+  - `POST /api/auth/me/documents` — body `{ "name": "Aadhaar card", "url": "data:application/pdf;base64,..." }`. Accepts JPG/PNG/WebP/PDF as a base64 data URL, under ~1.8MB. Returns the updated `documents` array (each with its own `_id`).
+  - `DELETE /api/auth/me/documents/{id}` — removes one of your own uploaded documents by its `_id`.
 
-## 8. Data model quick reference
+## 9. Push notifications
+
+- **In-app notification feed** (polling, works today regardless of push setup): `GET /api/notifications` returns `{ notifications: [...], unreadCount }` — your own pending-leave-to-review items (if you have `APPROVE_LEAVE`), decisions on your own leave requests, and upcoming birthdays/anniversaries. `PATCH /api/notifications/read-all`, `PATCH /api/notifications/{key}/read`, `DELETE /api/notifications/{key}` (dismiss) manage per-item state.
+- **Real push notifications now exist too**, via Expo's push service (no Firebase/APNs setup needed on your side if you're on Expo):
+  1. After login, get the device's Expo push token (`expo-notifications`' `getExpoPushTokenAsync()`), then `POST /api/notifications/devices` with `{ "token": "ExponentPushToken[...]", "platform": "ios" | "android" | "web" }`.
+  2. `DELETE /api/notifications/devices/{token}` when the user logs out (call this before `/auth/logout`).
+  3. You'll then receive pushes for: a new leave request to review (if you can approve leave), a decision on your own leave request, a payslip being published, and a face-enrollment review decision (§5). Each push's `data` payload has a `type` field (`leave-request`, `leave-decision`, `payslip-published`, `face-enrollment-review`) plus relevant ids — use it to deep-link.
+  4. Push delivery is best-effort (fire-and-forget on the backend) — always keep the in-app feed as the source of truth, don't rely on push alone.
+
+## 10. Data model quick reference
 
 These are the shapes you'll actually consume (see `/api-docs.json` for exhaustive schemas):
 
@@ -114,23 +139,22 @@ These are the shapes you'll actually consume (see `/api-docs.json` for exhaustiv
 | LeaveType | `name`, `isPaid`, `isActive` |
 | LeaveRequest | `employee`, `leaveType`, `startDate`, `endDate`, `startSession`, `endSession`, `days`, `reason`, `status`, `reviewNote` |
 | Payslip | `employee`, `month`, `year`, `earnings[]`, `grossEarnings`, `deductions[]`, `lopDays`, `lopAmount`, `totalDeductions`, `netPay`, `status` (`draft`/`published`) |
+| FaceEnrollment | `employee`, `status` (`pending`/`approved`/`rejected`), `submittedAt`, `reviewedAt`, `reviewNote` (no `capture` field in your responses — write-only) |
+| Notification (computed, not stored) | `key`, `title`, `description`, `href`, `category` (`leave`/`occasion`), `date`, `read` |
 
-## 9. Environment / networking notes
+## 11. Environment / networking notes
 
 - The backend uses a **single** `CORS_ORIGIN` value (one origin, not a list). This matters only if your app is a web/PWA client calling the API directly from a browser — a native mobile app isn't subject to CORS at all, so this is a non-issue for a true native/Expo/React Native app. If you *are* building a web client, coordinate with the backend team on `CORS_ORIGIN` before you start hitting a shared environment.
 - All requests must be HTTPS once deployed (the admin web app's camera/geolocation features require it too, so the deployed backend will be HTTPS by default via its host).
 - Request bodies are JSON, capped at 2MB total (the selfie is the only thing close to that limit — stay well under).
 
-## 10. What is explicitly out of scope / not built yet
+## 12. What is explicitly out of scope / not built yet
 
 So you don't spend time investigating things that don't exist:
 
-- No push notification endpoints.
-- No refresh tokens — re-login on expiry.
-- No profile self-edit endpoint.
-- No PDF generation endpoint for payslips.
-- No shift/schedule assignment endpoints beyond a single global shift schedule (shift *management* exists for admins, but there's no per-employee "my shift today" endpoint yet).
-- No multi-workplace selection — there's one workplace right now, matched automatically by nearest distance.
-- No document upload endpoint for employees (document upload exists as a data field on Employee but has no working upload UI/API yet, even on the admin side).
+- **Face verification is wired up but not yet operational** — see §5. The endpoints exist; the external verifier they call isn't deployed/configured, so check-in/check-out may 503 for anyone with an approved enrollment until that's resolved.
+- `GET /api/shifts/schedule` is one global shift for everyone (start/end/break), not per-employee — there's no separate "my shift" endpoint because there's only ever one shift to show. Call that endpoint directly; it's open to any authenticated employee.
+- No multi-workplace *selection* in your UI — there's one workplace right now, matched automatically by nearest distance (the backend does support multiple workplaces internally, but only one is configured today).
+- No shift rotation/weekly-off assignment per employee.
 
 If any of these turn out to be required for your app, flag it back to the backend team — they're known gaps, not things you missed.

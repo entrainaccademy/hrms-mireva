@@ -20,6 +20,7 @@ export const openapiDocument = {
     { name: "Payslips" },
     { name: "Attendance" },
     { name: "Dashboard" },
+    { name: "Notifications" },
     { name: "Health" },
   ],
   components: {
@@ -57,7 +58,8 @@ export const openapiDocument = {
       LoginResponse: {
         type: "object",
         properties: {
-          token: { type: "string" },
+          token: { type: "string", description: "Short-lived access token (JWT). Send as Authorization: Bearer <token>." },
+          refreshToken: { type: "string", description: "Long-lived (30-day), one-time-use token. Exchange it at POST /auth/refresh when the access token expires; store the new refreshToken each time (rotated on every use)." },
           employee: { $ref: "#/components/schemas/AuthEmployee" },
         },
       },
@@ -307,6 +309,27 @@ export const openapiDocument = {
         },
       },
     },
+    "/auth/refresh": {
+      post: {
+        tags: ["Auth"],
+        summary: "Exchange a refresh token for a new access token (rotates the refresh token)",
+        security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["refreshToken"], properties: { refreshToken: { type: "string" } } } } } },
+        responses: {
+          "200": { description: "New tokens issued", content: { "application/json": { schema: { type: "object", properties: { token: { type: "string" }, refreshToken: { type: "string" } } } } } },
+          "401": { description: "Invalid, expired, or already-used refresh token" },
+        },
+      },
+    },
+    "/auth/logout": {
+      post: {
+        tags: ["Auth"],
+        summary: "Revoke a refresh token (best-effort; always returns 200)",
+        security: [],
+        requestBody: { required: false, content: { "application/json": { schema: { type: "object", properties: { refreshToken: { type: "string" } } } } } },
+        responses: { "200": { description: "Logged out" } },
+      },
+    },
     "/auth/me": {
       get: {
         tags: ["Auth"],
@@ -315,6 +338,39 @@ export const openapiDocument = {
           "200": { description: "Current employee", content: { "application/json": { schema: { type: "object", properties: { employee: { $ref: "#/components/schemas/AuthEmployee" } } } } } },
           "401": { $ref: "#/components/responses/Unauthorized" },
         },
+      },
+    },
+    "/auth/me/documents": {
+      post: {
+        tags: ["Auth"],
+        summary: "Upload a document to your own profile",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["name", "url"],
+                properties: {
+                  name: { type: "string", example: "Aadhaar card" },
+                  url: { type: "string", description: "A JPG, PNG, WebP or PDF as a base64 data URL, under ~1.8MB", example: "data:application/pdf;base64,JVBERi0xLjQK..." },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "Uploaded", content: { "application/json": { schema: { type: "object", properties: { documents: { type: "array", items: { type: "object" } } } } } } },
+          "400": { $ref: "#/components/responses/ValidationError" },
+        },
+      },
+    },
+    "/auth/me/documents/{id}": {
+      delete: {
+        tags: ["Auth"],
+        summary: "Delete one of your own uploaded documents",
+        parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }],
+        responses: { "200": { description: "Deleted", content: { "application/json": { schema: { type: "object", properties: { documents: { type: "array", items: { type: "object" } } } } } } } },
       },
     },
     "/employees": {
@@ -499,6 +555,18 @@ export const openapiDocument = {
       get: { tags: ["Payslips"], summary: "Get one payslip (owner, or admin)", responses: { "200": { description: "Payslip", content: { "application/json": { schema: { type: "object", properties: { payslip: { $ref: "#/components/schemas/Payslip" } } } } } } }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" } },
       delete: { tags: ["Payslips"], summary: "Delete a draft payslip (super_admin, hr_admin, accountant)", responses: { "200": { description: "Deleted" }, "409": { description: "Published payslips cannot be deleted" } } },
     },
+    "/payslips/{id}/pdf": {
+      get: {
+        tags: ["Payslips"],
+        summary: "Download a payslip as a PDF (owner, or admin)",
+        parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }],
+        responses: {
+          "200": { description: "PDF file", content: { "application/pdf": { schema: { type: "string", format: "binary" } } } },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
     "/payslips/generate": {
       post: {
         tags: ["Payslips"],
@@ -619,6 +687,91 @@ export const openapiDocument = {
         parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }],
         requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["field", "value", "reason"], properties: { field: { type: "string", enum: ["checkIn", "checkOut"] }, value: { type: "string", format: "date-time" }, reason: { type: "string" } } } } } },
         responses: { "200": { description: "Corrected" }, "400": { description: "No punch recorded yet for that field" }, "403": { $ref: "#/components/responses/Forbidden" } },
+      },
+    },
+    "/notifications": {
+      get: {
+        tags: ["Notifications"],
+        summary: "Your own notification feed (pending leave to review if you can approve it, leave decisions on your own requests, upcoming birthdays/anniversaries)",
+        responses: {
+          "200": {
+            description: "Notifications",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    notifications: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          key: { type: "string" },
+                          title: { type: "string" },
+                          description: { type: "string" },
+                          href: { type: "string" },
+                          category: { type: "string", enum: ["leave", "occasion"] },
+                          date: { type: "string", format: "date-time" },
+                          read: { type: "boolean" },
+                        },
+                      },
+                    },
+                    unreadCount: { type: "integer" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/notifications/read-all": {
+      patch: { tags: ["Notifications"], summary: "Mark every current notification as read", responses: { "200": { description: "Marked as read" } } },
+    },
+    "/notifications/{key}/read": {
+      patch: {
+        tags: ["Notifications"],
+        summary: "Mark one notification as read",
+        parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Marked as read" }, "404": { $ref: "#/components/responses/NotFound" } },
+      },
+    },
+    "/notifications/{key}": {
+      delete: {
+        tags: ["Notifications"],
+        summary: "Dismiss a notification (hides it; does not affect the underlying leave request/occasion)",
+        parameters: [{ name: "key", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Dismissed" }, "404": { $ref: "#/components/responses/NotFound" } },
+      },
+    },
+    "/notifications/devices": {
+      post: {
+        tags: ["Notifications"],
+        summary: "Register this device's Expo push token to receive push notifications (leave decisions, payslip published, face enrollment reviewed, new leave requests for approvers)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["token", "platform"],
+                properties: {
+                  token: { type: "string", description: "An Expo push token, e.g. ExponentPushToken[xxxxxxxx]", example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" },
+                  platform: { type: "string", enum: ["ios", "android", "web"] },
+                },
+              },
+            },
+          },
+        },
+        responses: { "201": { description: "Registered" }, "400": { $ref: "#/components/responses/ValidationError" } },
+      },
+    },
+    "/notifications/devices/{token}": {
+      delete: {
+        tags: ["Notifications"],
+        summary: "Unregister this device's push token (call on logout)",
+        parameters: [{ name: "token", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Unregistered" } },
       },
     },
   },
