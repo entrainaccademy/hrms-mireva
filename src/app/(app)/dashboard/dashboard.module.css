@@ -1,0 +1,68 @@
+.dashboard {
+  --dash-purple: #6d422f;
+  --dash-green: #54715a;
+  --dash-peach: #bd704f;
+  --dash-blue: #9b792e;
+  --dash-unassigned: #d9c9b6;
+}
+
+.metric {
+  box-shadow: 0 8px 22px -18px currentColor;
+}
+
+.purple {
+  background: #f0e5dc;
+  border-color: #e7d4c5;
+  color: #58301f;
+}
+
+.green {
+  background: #e7eee2;
+  border-color: #d3e1ce;
+  color: #3e6248;
+}
+
+.peach {
+  background: #f8e7db;
+  border-color: #edcdbb;
+  color: #985038;
+}
+
+.blue {
+  background: #f5edcf;
+  border-color: #e9dba9;
+  color: #795c1d;
+}
+
+.metricIcon {
+  background: rgb(255 255 255 / 54%);
+}
+
+.chartCard {
+  background: #fffdf9;
+}
+
+.hiringCard {
+  background: #fffdf9;
+}
+
+.datesCard {
+  background: #fffdf9;
+}
+
+:global(.dark) .dashboard {
+  --dash-purple: #d7aa8d;
+  --dash-green: #a8c7a5;
+  --dash-peach: #e3a689;
+  --dash-blue: #e5cf86;
+  --dash-unassigned: #6c5c51;
+}
+
+:global(.dark) .purple { background: #433128; border-color: #654536; color: #f0c7a9; }
+:global(.dark) .green { background: #303d32; border-color: #4e6750; color: #d2e5ca; }
+:global(.dark) .peach { background: #4c342b; border-color: #76503b; color: #f1c1a7; }
+:global(.dark) .blue { background: #453d29; border-color: #70613a; color: #eadba3; }
+:global(.dark) .metricIcon { background: rgb(255 255 255 / 9%); }
+:global(.dark) .chartCard,
+:global(.dark) .hiringCard,
+:global(.dark) .datesCard { background: var(--card); }

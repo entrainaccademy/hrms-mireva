@@ -27,7 +27,7 @@ const minutesOf = (value: string) => Number(value.slice(0, 2)) * 60 + Number(val
 
 export default function ShiftsPage() {
   const { employee } = useAuth();
-  const canEdit = employee?.role === "super_admin" || employee?.role === "hr_admin";
+  const canEdit = employee?.permissions?.includes("MANAGE_SHIFTS");
   const { data, loading, error, reload } = useApi<{ schedule: Schedule }>("/shifts/schedule");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);

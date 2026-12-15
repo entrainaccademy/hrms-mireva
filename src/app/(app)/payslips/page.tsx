@@ -23,7 +23,7 @@ type Action = { kind: "publish" | "delete"; payslip: Payslip } | null;
 
 export default function PayslipsPage() {
   const { employee } = useAuth();
-  const admin = employee?.role === "super_admin" || employee?.role === "hr_admin" || employee?.role === "accountant";
+  const admin = employee?.permissions?.includes("MANAGE_PAYSLIPS");
   const [generateOpen, setGenerateOpen] = useState(false);
   const [action, setAction] = useState<Action>(null);
   const [busy, setBusy] = useState(false);

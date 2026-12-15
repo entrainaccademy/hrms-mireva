@@ -22,7 +22,9 @@ type Action = { kind: "approve" | "reject" | "cancel" | "deleteRequest"; request
 
 export default function LeavePage() {
   const { employee } = useAuth();
-  const admin = employee?.role === "super_admin" || employee?.role === "hr_admin";
+  const admin = employee?.permissions?.includes("APPROVE_LEAVE");
+  const canManageTypes = employee?.permissions?.includes("MANAGE_LEAVE_TYPES");
+  const canRequest = employee?.permissions?.includes("REQUEST_LEAVE");
   const myId = employee?.id ?? (employee as unknown as { _id?: string } | null)?._id;
   const [tab, setTab] = useState<"requests" | "types">("requests");
   const [status, setStatus] = useState<"all" | LeaveStatus>("all");
@@ -77,9 +79,9 @@ export default function LeavePage() {
   }
 
   return <div className="flex flex-col gap-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? "Leave Requests" : "My leave requests"}</h1>{!admin && <Button onClick={() => setRequestOpen(true)} disabled={!types.some((item) => item.isActive)}><Plus /> Request leave</Button>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-3xl font-semibold tracking-tight">{admin ? "Leave Requests" : "My leave requests"}</h1>{!admin && canRequest && <Button onClick={() => setRequestOpen(true)} disabled={!types.some((item) => item.isActive)}><Plus /> Request leave</Button>}</div>
     <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-      <div className="flex flex-wrap items-center gap-x-5 border-b px-5"><button type="button" onClick={() => setTab("requests")} className={`border-b-2 py-3 font-medium ${tab === "requests" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Requests</button>{admin && <button type="button" onClick={() => setTab("types")} className={`border-b-2 py-3 font-medium ${tab === "types" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Leave types</button>}{admin && tab === "types" && <Button size="sm" className="ml-auto my-2" onClick={() => openType()}><Plus /> Add leave type</Button>}</div>
+      <div className="flex flex-wrap items-center gap-x-5 border-b px-5"><button type="button" onClick={() => setTab("requests")} className={`border-b-2 py-3 font-medium ${tab === "requests" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Requests</button>{canManageTypes && <button type="button" onClick={() => setTab("types")} className={`border-b-2 py-3 font-medium ${tab === "types" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>Leave types</button>}{canManageTypes && tab === "types" && <Button size="sm" className="ml-auto my-2" onClick={() => openType()}><Plus /> Add leave type</Button>}</div>
       {tab === "requests" ? <>
         <div className="flex flex-wrap gap-2 border-b px-5 py-3" aria-label="Filter leave requests by status">{(["all", "pending", "approved", "rejected"] as const).map((item) => <button key={item} type="button" aria-pressed={status === item} onClick={() => setStatus(item)} className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${status === item ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-accent"}`}>{item === "all" ? "Requests" : item === "rejected" ? "Declined" : item[0].toUpperCase() + item.slice(1)}</button>)}</div>
         <LeaveRequestsTable requests={requests} loading={requestsLoading} error={requestsError} admin={admin} myId={myId} onRetry={reloadRequests} onAction={(kind, request) => setAction({ kind, request })} />

@@ -2,9 +2,11 @@ import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import { Employee } from "../models/employee.model";
 import { formatEmployeeId, nextSequence } from "../utils/sequence.util";
+import { ROLES } from "../types/roles";
+import { AccessRole } from "../models/access-role.model";
 
 export async function listEmployees(req: Request, res: Response) {
-  const { search, department, designation, employmentStatus, page = "1", limit = "20" } = req.query as Record<
+  const { search, department, designation, employmentStatus, role, accessRole, page = "1", limit = "20" } = req.query as Record<
     string,
     string
   >;
@@ -13,6 +15,15 @@ export async function listEmployees(req: Request, res: Response) {
   if (department) filter.department = department;
   if (designation) filter.designation = designation;
   if (employmentStatus) filter.employmentStatus = employmentStatus;
+  if (role) {
+    if (!ROLES.includes(role as (typeof ROLES)[number])) {
+      res.status(400).json({ message: "Invalid role" });
+      return;
+    }
+    filter.role = role;
+    filter.accessRole = { $exists: false };
+  }
+  if (accessRole) filter.accessRole = accessRole;
   if (search) {
     filter.$or = [
       { firstName: { $regex: search, $options: "i" } },
@@ -68,7 +79,9 @@ export async function getEmployee(req: Request, res: Response) {
 }
 
 export async function updateEmployee(req: Request, res: Response) {
-  const employee = await Employee.findByIdAndUpdate(req.params.id, req.body, {
+  const { password, ...changes } = req.body;
+  if (password) changes.passwordHash = await bcrypt.hash(password, 10);
+  const employee = await Employee.findByIdAndUpdate(req.params.id, changes, {
     new: true,
     runValidators: true,
   });
@@ -76,6 +89,39 @@ export async function updateEmployee(req: Request, res: Response) {
     res.status(404).json({ message: "Employee not found" });
     return;
   }
+  res.json({ employee });
+}
+
+export async function changeEmployeeRole(req: Request, res: Response) {
+  if (req.auth?.employeeId === req.params.id) {
+    res.status(409).json({ message: "You cannot change your own role" });
+    return;
+  }
+  if (req.body.role === "super_admin" && req.auth?.role !== "super_admin") {
+    res.status(403).json({ message: "Only a Super Admin can grant Super Admin access" });
+    return;
+  }
+  const employee = await Employee.findByIdAndUpdate(
+    req.params.id,
+    { role: req.body.role, $unset: { accessRole: 1 } },
+    { new: true, runValidators: true },
+  );
+  if (!employee) {
+    res.status(404).json({ message: "Employee not found" });
+    return;
+  }
+  res.json({ employee });
+}
+
+export async function changeEmployeeAccessRole(req: Request, res: Response) {
+  if (req.auth?.employeeId === req.params.id) {
+    res.status(409).json({ message: "You cannot change your own role" });
+    return;
+  }
+  const accessRole = await AccessRole.findById(req.body.accessRole);
+  if (!accessRole) { res.status(404).json({ message: "Role not found" }); return; }
+  const employee = await Employee.findByIdAndUpdate(req.params.id, { role: "manager", accessRole: accessRole._id }, { new: true, runValidators: true });
+  if (!employee) { res.status(404).json({ message: "Employee not found" }); return; }
   res.json({ employee });
 }
 

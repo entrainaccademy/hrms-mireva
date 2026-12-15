@@ -56,10 +56,12 @@ export const createEmployeeSchema = z.object({
 });
 
 export const updateEmployeeSchema = createEmployeeSchema
-  .omit({ password: true, role: true, lastName: true })
+  .omit({ role: true, lastName: true })
   .partial()
   .extend({
     lastName: z.string().trim().optional(),
-    role: z.enum(ROLES).optional(),
     employmentStatus: z.enum(EMPLOYMENT_STATUSES).optional(),
   });
+
+export const changeEmployeeRoleSchema = z.object({ role: z.enum(ROLES) });
+export const changeEmployeeAccessRoleSchema = z.object({ accessRole: objectId });

@@ -7,7 +7,7 @@ import {
   listDepartments,
   updateDepartment,
 } from "../controllers/department.controller";
-import { authenticate, authorize } from "../middlewares/auth.middleware";
+import { authenticate, authorizePermission } from "../middlewares/auth.middleware";
 import { validateBody } from "../middlewares/validate.middleware";
 import { createDepartmentSchema, updateDepartmentSchema } from "../validators/department.validator";
 
@@ -17,9 +17,9 @@ router.use(authenticate);
 
 router.get("/", listDepartments);
 router.get("/:id", getDepartment);
-router.post("/", authorize("super_admin", "hr_admin"), validateBody(createDepartmentSchema), createDepartment);
-router.patch("/:id", authorize("super_admin", "hr_admin"), validateBody(updateDepartmentSchema), updateDepartment);
-router.delete("/:id", authorize("super_admin", "hr_admin"), deleteDepartment);
-router.delete("/:id/permanent", authorize("super_admin", "hr_admin"), permanentlyDeleteDepartment);
+router.post("/", authorizePermission("MANAGE_DEPARTMENTS"), validateBody(createDepartmentSchema), createDepartment);
+router.patch("/:id", authorizePermission("MANAGE_DEPARTMENTS"), validateBody(updateDepartmentSchema), updateDepartment);
+router.delete("/:id", authorizePermission("MANAGE_DEPARTMENTS"), deleteDepartment);
+router.delete("/:id/permanent", authorizePermission("MANAGE_DEPARTMENTS"), permanentlyDeleteDepartment);
 
 export default router;

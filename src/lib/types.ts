@@ -1,4 +1,5 @@
 export type Role = "super_admin" | "hr_admin" | "manager" | "accountant";
+export type Permission = "VIEW_DASHBOARD" | "VIEW_EMPLOYEES" | "MANAGE_EMPLOYEES" | "MANAGE_DEPARTMENTS" | "MANAGE_ATTENDANCE" | "MANAGE_SHIFTS" | "REQUEST_LEAVE" | "MANAGE_LEAVE_TYPES" | "APPROVE_LEAVE" | "MANAGE_PAYROLL" | "MANAGE_PAYSLIPS" | "MANAGE_ROLES";
 
 export type EmploymentStatus = "active" | "inactive" | "terminated" | "resigned";
 
@@ -66,6 +67,7 @@ export interface Employee {
   phone?: string;
   photoUrl?: string;
   role: Role;
+  accessRole?: { _id: string; name: string } | string | null;
   department?: Department | string;
   designation?: Designation | string;
   reportingManager?: { _id: string; firstName: string; lastName: string; employeeId: string } | string;
@@ -91,6 +93,8 @@ export interface AuthEmployee {
   lastName: string;
   email: string;
   role: Role;
+  accessRole?: { _id: string; name: string } | null;
+  permissions?: Permission[];
 }
 
 export interface LeaveType {

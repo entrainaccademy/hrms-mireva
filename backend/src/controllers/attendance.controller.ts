@@ -4,6 +4,7 @@ import { Attendance } from "../models/attendance.model";
 import { Workplace, type WorkplaceDoc } from "../models/workplace.model";
 import { Employee } from "../models/employee.model";
 import { distanceMeters } from "../utils/geo.util";
+import { verifyAttendanceFace } from "../utils/face-verification.util";
 
 function istDateOnly(at: Date = new Date()): Date {
   const parts = Object.fromEntries(
@@ -53,6 +54,9 @@ export async function checkIn(req: Request, res: Response) {
     return;
   }
 
+  const face = await verifyAttendanceFace(employeeId, selfie);
+  if (!face.ok) { res.status(face.status).json({ message: face.message }); return; }
+
   const now = new Date();
   const [startHour, startMinute] = workplace.shiftStartTime.split(":").map(Number);
   const [nowHour, nowMinute] = istTimeOfDay(now).split(":").map(Number);
@@ -93,6 +97,9 @@ export async function checkOut(req: Request, res: Response) {
     res.status(403).json({ message: `You are ${Math.round(distance)}m away from ${workplace.name}. Move within ${workplace.radiusMeters}m to check out.` });
     return;
   }
+
+  const face = await verifyAttendanceFace(employeeId, selfie);
+  if (!face.ok) { res.status(face.status).json({ message: face.message }); return; }
 
   const now = new Date();
   attendance.checkOut = { at: now, latitude, longitude, selfieUrl: selfie, distanceMeters: Math.round(distance), withinRadius, workplace: workplace._id, workplaceName: workplace.name };

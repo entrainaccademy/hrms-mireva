@@ -5,6 +5,9 @@ const selfie = z
   .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "Invalid photo format")
   .max(1_500_000);
 
+export const enrollmentSchema = z.object({ capture: selfie });
+export const reviewEnrollmentSchema = z.object({ decision: z.enum(["approved", "rejected"]), reviewNote: z.string().trim().max(500).optional() });
+
 export const punchSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),

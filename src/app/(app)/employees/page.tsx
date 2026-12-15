@@ -34,7 +34,7 @@ interface EmployeeListResponse {
 export default function EmployeesPage() {
   const router = useRouter();
   const { employee: currentEmployee } = useAuth();
-  const canManage = currentEmployee?.role === "super_admin" || currentEmployee?.role === "hr_admin";
+  const canManage = !!currentEmployee?.permissions?.includes("MANAGE_EMPLOYEES");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
   const [department, setDepartment] = useState("");

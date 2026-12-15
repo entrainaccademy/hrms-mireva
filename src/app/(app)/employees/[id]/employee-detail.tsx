@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, UserX } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2, Plus, Trash2, UserX } from "lucide-react";
 import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
@@ -42,6 +42,8 @@ const detailSections = [
   { id: "profile", label: "Profile" },
   { id: "address", label: "Address" },
   { id: "experience", label: "Previous experience" },
+  { id: "password", label: "Login password" },
+  { id: "access", label: "Access role" },
   { id: "bank", label: "Bank details" },
   { id: "emergency", label: "Emergency contact" },
   { id: "salary", label: "Salary structure" },
@@ -102,6 +104,8 @@ export function EmployeeDetail({ id }: { id: string }) {
   }
 
   const employee = data.employee;
+  const canManage = !!currentEmployee?.permissions?.includes("MANAGE_EMPLOYEES");
+  const canAssignRole = !!currentEmployee?.permissions?.includes("MANAGE_ROLES") && currentEmployee.id !== employee._id;
 
   return (
     <div className="flex flex-col gap-6">
@@ -125,7 +129,7 @@ export function EmployeeDetail({ id }: { id: string }) {
             </p>
           </div>
         </div>
-        {(currentEmployee?.role === "super_admin" || currentEmployee?.role === "hr_admin") && <div className="flex flex-wrap gap-2">
+        {canManage && <div className="flex flex-wrap gap-2">
           {employee.employmentStatus === "active" && <Button variant="outline" onClick={() => setDeactivateOpen(true)}><UserX /> Deactivate</Button>}
           {employee._id !== currentEmployee?.id && <Button variant="destructive" onClick={() => setDeleteOpen(true)}><Trash2 /> Delete</Button>}
         </div>}
@@ -135,7 +139,7 @@ export function EmployeeDetail({ id }: { id: string }) {
         <aside className="border-b bg-muted/50 p-5 lg:border-r lg:border-b-0">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Employee details</p>
           <nav aria-label="Employee sections" className="flex flex-wrap gap-2 lg:flex-col">
-            {detailSections.map((section) => (
+            {detailSections.filter((section) => section.id === "password" ? canManage : section.id === "access" ? canAssignRole : true).map((section) => (
               <button key={section.id} type="button" aria-current={activeSection === section.id ? "page" : undefined} onClick={() => setActiveSection(section.id)} className={`rounded-lg px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground ${activeSection === section.id ? "bg-accent font-medium text-primary" : "text-muted-foreground"}`}>
                 {section.label}
               </button>
@@ -144,6 +148,7 @@ export function EmployeeDetail({ id }: { id: string }) {
         </aside>
         <div className="min-w-0 p-5 sm:p-8">
           <h2 className="mb-5 text-xl font-semibold">{detailSections.find((section) => section.id === activeSection)?.label}</h2>
+          <fieldset disabled={!canManage} className="min-w-0">
           <div hidden={activeSection !== "profile"}>
           <ProfileForm
             employee={employee}
@@ -157,6 +162,9 @@ export function EmployeeDetail({ id }: { id: string }) {
           </div>
           <div hidden={activeSection !== "experience"}>
           <ExperienceForm employee={employee} onSaved={reload} />
+          </div>
+          <div hidden={activeSection !== "password"}>
+          <PasswordForm employee={employee} />
           </div>
           <div hidden={activeSection !== "bank"}>
           <BankDetailsForm employee={employee} onSaved={reload} />
@@ -194,6 +202,8 @@ export function EmployeeDetail({ id }: { id: string }) {
             </CardContent>
           </Card>
           </div>
+          </fieldset>
+          {canAssignRole && <div hidden={activeSection !== "access"}><AccessRoleForm employee={employee} onSaved={reload} /></div>}
         </div>
       </div>
 
@@ -242,6 +252,93 @@ function SaveBar({ submitting }: { submitting: boolean }) {
       </Button>
     </div>
   );
+}
+
+function PasswordForm({ employee }: { employee: Employee }) {
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await apiFetch(`/employees/${employee._id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ password }),
+      });
+      setPassword("");
+      setConfirmPassword("");
+      setShowPassword(false);
+      toast.success("Login password updated");
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Failed to update password");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return <Card><CardContent className="pt-6"><form onSubmit={handleSubmit} className="flex max-w-md flex-col gap-5">
+    <div>
+      <Label htmlFor="new-login-password">New password</Label>
+      <div className="relative mt-2">
+        <Input id="new-login-password" type={showPassword ? "text" : "password"} autoComplete="new-password" required minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} className="pr-12" />
+        <button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground">
+          {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+        </button>
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">Use at least 8 characters.</p>
+    </div>
+    <div>
+      <Label htmlFor="confirm-login-password">Confirm new password</Label>
+      <Input id="confirm-login-password" type={showPassword ? "text" : "password"} autoComplete="new-password" required minLength={8} maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mt-2" />
+    </div>
+    <Button type="submit" disabled={submitting} className="self-start">{submitting && <Loader2 className="size-4 animate-spin" />} Change password</Button>
+  </form></CardContent></Card>;
+}
+
+function AccessRoleForm({ employee, onSaved }: { employee: Employee; onSaved: () => void }) {
+  const { data: rolesData } = useApi<{ roles: { _id: string; name: string }[] }>("/roles");
+  const currentRole = typeof employee.accessRole === "string" ? employee.accessRole : employee.accessRole?._id ?? employee.role;
+  const [role, setRole] = useState(currentRole);
+  const [submitting, setSubmitting] = useState(false);
+  const systemRoles = [
+    { id: "super_admin", name: "Super Admin" },
+    { id: "hr_admin", name: "HR Admin" },
+    { id: "manager", name: "Manager" },
+    { id: "accountant", name: "Accountant" },
+  ];
+  const customRole = rolesData?.roles.find((item) => item._id === role);
+  const selectedName = customRole?.name ?? systemRoles.find((item) => item.id === role)?.name ?? "Select role";
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (role === currentRole) return;
+    const isCustom = !!rolesData?.roles.some((item) => item._id === role);
+    setSubmitting(true);
+    try {
+      await apiFetch(isCustom ? `/employees/${employee._id}/access-role` : `/employees/${employee._id}/role`, {
+        method: "PATCH",
+        body: JSON.stringify(isCustom ? { accessRole: role } : { role }),
+      });
+      toast.success("Access role updated");
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Failed to update access role");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return <Card><CardContent className="pt-6"><form onSubmit={handleSubmit} className="flex max-w-md flex-col gap-5">
+    <div className="space-y-2"><Label>Employee role</Label><Select value={role} onValueChange={(value) => value && setRole(value)}><SelectTrigger><span>{selectedName}</span></SelectTrigger><SelectContent>{systemRoles.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}{rolesData?.roles.map((item) => <SelectItem key={item._id} value={item._id}>{item.name}</SelectItem>)}</SelectContent></Select></div>
+    <Button type="submit" disabled={submitting || role === currentRole} className="self-start">{submitting && <Loader2 className="size-4 animate-spin" />} Save role</Button>
+  </form></CardContent></Card>;
 }
 
 function ProfileForm({

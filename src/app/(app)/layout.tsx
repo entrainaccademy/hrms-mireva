@@ -7,7 +7,24 @@ import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/s
 import { Separator } from "@/components/ui/separator";
 import { AppSidebar } from "@/components/app-sidebar";
 import { useAuth } from "@/lib/auth-context";
-import { Loader2 } from "lucide-react";
+import { useApi } from "@/lib/use-api";
+import { Bell, Loader2 } from "lucide-react";
+
+function HeaderNotifications() {
+  const { employee } = useAuth();
+  const { data, reload } = useApi<{ unreadCount: number }>(employee ? "/notifications" : null);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    window.addEventListener("mireva:notifications-updated", reload);
+    return () => window.removeEventListener("mireva:notifications-updated", reload);
+  }, [reload]);
+
+  return <Link href="/notifications" aria-label={`Notifications${data?.unreadCount ? `, ${data.unreadCount} unread` : ""}`} aria-current={pathname === "/notifications" ? "page" : undefined} className="relative ml-auto flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-primary focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:text-primary">
+    <Bell className="size-5" />
+    {!!data?.unreadCount && <span className="absolute -top-0.5 -right-0.5 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.65rem] font-semibold leading-none text-primary-foreground">{data.unreadCount > 9 ? "9+" : data.unreadCount}</span>}
+  </Link>;
+}
 
 function HeaderBreadcrumb() {
   const pathname = usePathname();
@@ -71,6 +88,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <Separator orientation="vertical" className="h-4" />
               <Suspense fallback={<span className="text-sm text-muted-foreground">Employees</span>}>
                 <HeaderBreadcrumb />
+              </Suspense>
+              <Suspense fallback={null}>
+                <HeaderNotifications />
               </Suspense>
             </header>
             <div className="flex flex-1 flex-col gap-6 p-4 sm:p-5 print:gap-0 print:p-0">{children}</div>

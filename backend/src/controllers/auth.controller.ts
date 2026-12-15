@@ -2,6 +2,9 @@ import type { Request, Response } from "express";
 import { Employee } from "../models/employee.model";
 import { signToken } from "../utils/jwt.util";
 import type { LoginInput } from "../validators/auth.validator";
+import { AccessRole } from "../models/access-role.model";
+import { SYSTEM_PERMISSIONS } from "../types/permissions";
+import bcrypt from "bcryptjs";
 
 export async function login(req: Request, res: Response) {
   const { email, password } = req.body as LoginInput;
@@ -19,6 +22,7 @@ export async function login(req: Request, res: Response) {
   }
 
   const token = signToken({ sub: employee._id.toString(), role: employee.role });
+  const customRole = employee.accessRole ? await AccessRole.findById(employee.accessRole) : null;
   res.json({
     token,
     employee: {
@@ -28,6 +32,8 @@ export async function login(req: Request, res: Response) {
       lastName: employee.lastName,
       email: employee.email,
       role: employee.role,
+      accessRole: customRole ? { _id: customRole._id, name: customRole.name } : null,
+      permissions: customRole ? customRole.permissions : SYSTEM_PERMISSIONS[employee.role],
     },
   });
 }
@@ -40,5 +46,29 @@ export async function me(req: Request, res: Response) {
     res.status(404).json({ message: "Employee not found" });
     return;
   }
-  res.json({ employee });
+  const customRole = employee.accessRole ? await AccessRole.findById(employee.accessRole) : null;
+  res.json({ employee: { ...employee.toObject(), id: employee._id.toString(), accessRole: customRole ? { _id: customRole._id, name: customRole.name } : null, permissions: req.auth!.permissions } });
+}
+
+export async function updateMyProfile(req: Request, res: Response) {
+  const duplicate = await Employee.exists({ _id: { $ne: req.auth!.employeeId }, email: req.body.email });
+  if (duplicate) { res.status(409).json({ message: "This email is already in use" }); return; }
+  const employee = await Employee.findByIdAndUpdate(req.auth!.employeeId, req.body, { new: true, runValidators: true });
+  if (!employee) { res.status(404).json({ message: "Employee not found" }); return; }
+  res.json({ employee: { id: employee._id.toString(), firstName: employee.firstName, lastName: employee.lastName, email: employee.email, phone: employee.phone } });
+}
+
+export async function changeMyPassword(req: Request, res: Response) {
+  const employee = await Employee.findById(req.auth!.employeeId).select("+passwordHash");
+  if (!employee || !await employee.comparePassword(req.body.currentPassword)) {
+    res.status(400).json({ message: "Current password is incorrect" });
+    return;
+  }
+  if (req.body.currentPassword === req.body.newPassword) {
+    res.status(400).json({ message: "Choose a different new password" });
+    return;
+  }
+  employee.passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+  await employee.save();
+  res.json({ message: "Password changed" });
 }

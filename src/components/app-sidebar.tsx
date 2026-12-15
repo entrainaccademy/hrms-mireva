@@ -14,9 +14,9 @@ import {
   FileText,
   BarChart3,
   Shield,
-  Bell,
   Settings,
   LogOut,
+  ChevronUp,
 } from "lucide-react";
 import {
   Sidebar,
@@ -30,11 +30,18 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth-context";
+import type { Permission } from "@/lib/types";
 
-const navMain = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/employees", label: "Employees", icon: Users },
+const navMain: { href: string; label: string; icon: typeof LayoutDashboard; permission?: Permission }[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "VIEW_DASHBOARD" },
+  { href: "/employees", label: "Employees", icon: Users, permission: "VIEW_EMPLOYEES" },
   { href: "/departments", label: "Departments", icon: Building2 },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/shifts", label: "Shifts", icon: Clock },
@@ -46,22 +53,22 @@ const navMain = [
 
 const navAdmin = [
   { href: "/roles", label: "Roles & Permissions", icon: Shield },
-  { href: "/notifications", label: "Notifications", icon: Bell },
-  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function AppSidebar() {
   const pathname = usePathname();
   const { employee, logout } = useAuth();
+  const name = employee ? [employee.firstName, employee.lastName].filter(Boolean).join(" ") : "";
+  const initials = employee ? `${employee.firstName?.[0] ?? ""}${employee.lastName?.[0] ?? ""}`.toUpperCase() || "M" : "M";
 
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-2 py-0">
-        <div className="flex items-center gap-2 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-          <Image src="/logo.png" alt="Mireva" width={40} height={55} className="h-auto w-6 shrink-0 group-data-[collapsible=icon]:w-8" />
-          <span className="font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
-            Mireva HRMS
+        <div className="flex min-w-0 items-center gap-2 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+          <span className="relative size-8 shrink-0 overflow-hidden">
+            <Image src="/logo.png" alt="" width={666} height={912} className="absolute top-0 left-0 h-auto w-full max-w-none dark:brightness-150" />
           </span>
+          <span className="truncate whitespace-nowrap text-[1.25rem] font-semibold leading-none tracking-[-0.055em] text-primary group-data-[collapsible=icon]:hidden">mireva hrms</span>
         </div>
       </SidebarHeader>
       <SidebarContent>
@@ -69,7 +76,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>Operations</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {navMain.map((item) => (
+              {navMain.filter((item) => !item.permission || employee?.permissions?.includes(item.permission) || (item.permission === "VIEW_EMPLOYEES" && (employee?.permissions?.includes("MANAGE_EMPLOYEES") || employee?.permissions?.includes("MANAGE_ROLES")))).map((item) => (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
                     render={<Link href={item.href} />}
@@ -85,7 +92,7 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
+        {employee?.permissions?.includes("MANAGE_ROLES") && <SidebarGroup>
           <SidebarGroupLabel>Administration</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
@@ -104,24 +111,43 @@ export function AppSidebar() {
               ))}
             </SidebarMenu>
           </SidebarGroupContent>
-        </SidebarGroup>
+        </SidebarGroup>}
       </SidebarContent>
-      <SidebarFooter className="border-t border-sidebar-border py-3">
+      <SidebarFooter className="gap-2 p-2">
         <SidebarMenu>
-          <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
-            <SidebarMenuButton tooltip={employee?.email}>
-              <span className="truncate">
-                {employee ? `${employee.firstName} ${employee.lastName}` : ""}
-              </span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={logout} tooltip="Log out">
-              <LogOut />
-              <span className="group-data-[collapsible=icon]:hidden">Log out</span>
+            <SidebarMenuButton
+              render={<Link href="/settings" />}
+              isActive={pathname.startsWith("/settings")}
+              tooltip="Settings"
+              className="[&_svg]:text-primary data-active:[&_svg]:text-sidebar-primary-foreground"
+            >
+              <Settings />
+              <span>Settings</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <div className="pt-1">
+          <DropdownMenu>
+            <DropdownMenuTrigger render={
+              <button
+                type="button"
+                aria-label="Account menu"
+                className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2 text-left text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{initials}</span>
+                <span className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+                  <span className="block truncate text-sm font-semibold">{name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{employee?.email}</span>
+                </span>
+                <ChevronUp className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" />
+              </button>
+            } />
+            <DropdownMenuContent side="top" align="start" className="min-w-48">
+              <DropdownMenuItem onClick={logout}><LogOut className="size-4" /> Log out</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </SidebarFooter>
     </Sidebar>
   );

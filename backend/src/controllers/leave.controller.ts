@@ -4,7 +4,7 @@ import { Employee } from "../models/employee.model";
 import { LeaveRequest } from "../models/leave-request.model";
 import { LeaveType } from "../models/leave-type.model";
 
-const isAdmin = (role?: string) => role === "super_admin" || role === "hr_admin";
+const isAdmin = (permissions?: readonly string[]) => !!permissions?.includes("APPROVE_LEAVE");
 const dayMs = 24 * 60 * 60 * 1000;
 const calendarDays = (start: Date, end: Date) => Math.round((end.getTime() - start.getTime()) / dayMs) + 1;
 
@@ -45,7 +45,7 @@ export async function deleteLeaveType(req: Request, res: Response) {
 
 export async function listLeaveRequests(req: Request, res: Response) {
   const filter: Record<string, unknown> = {};
-  if (!isAdmin(req.auth?.role) || req.query.scope === "mine") filter.employee = req.auth!.employeeId;
+  if (!isAdmin(req.auth?.permissions) || req.query.scope === "mine") filter.employee = req.auth!.employeeId;
   else if (req.query.scope === "approvals") filter.employee = { $ne: req.auth!.employeeId };
   if (typeof req.query.status === "string" && ["pending", "approved", "rejected", "cancelled"].includes(req.query.status)) filter.status = req.query.status;
   const leaveRequests = await LeaveRequest.find(filter)
@@ -111,7 +111,7 @@ export async function cancelLeaveRequest(req: Request, res: Response) {
 export async function deleteLeaveRequest(req: Request, res: Response) {
   const leaveRequest = await LeaveRequest.findById(req.params.id);
   if (!leaveRequest) { res.status(404).json({ message: "Leave request not found" }); return; }
-  if (!isAdmin(req.auth?.role) && leaveRequest.employee.toString() !== req.auth!.employeeId) { res.status(403).json({ message: "Insufficient permissions" }); return; }
+  if (!isAdmin(req.auth?.permissions) && leaveRequest.employee.toString() !== req.auth!.employeeId) { res.status(403).json({ message: "Insufficient permissions" }); return; }
   if (leaveRequest.status === "approved" || leaveRequest.status === "pending") { res.status(409).json({ message: "Only rejected or cancelled requests can be deleted" }); return; }
   await leaveRequest.deleteOne();
   res.json({ message: "Leave request deleted" });

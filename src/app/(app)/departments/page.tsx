@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Building2, Loader2, MoreVertical, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useApi } from "@/lib/use-api";
+import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
 import type { Department } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,8 @@ import {
 } from "@/components/ui/dialog";
 
 export default function DepartmentsPage() {
+  const { employee } = useAuth();
+  const canManage = !!employee?.permissions?.includes("MANAGE_DEPARTMENTS");
   const { data, loading, error, reload } = useApi<{ departments: Department[] }>("/departments");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
@@ -118,9 +121,9 @@ export default function DepartmentsPage() {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Departments</h1>
         </div>
-        <Button onClick={openCreate}>
+        {canManage && <Button onClick={openCreate}>
           <Plus /> Add department
-        </Button>
+        </Button>}
       </div>
 
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
@@ -153,14 +156,14 @@ export default function DepartmentsPage() {
                 <TableCell className="pl-5 font-medium">{dept.name}</TableCell>
                 <TableCell><Badge variant="secondary" className={dept.isActive ? "border border-emerald-200 bg-emerald-50 text-emerald-700" : "border border-amber-200 bg-amber-50 text-amber-700"}>{dept.isActive ? "Active" : "Inactive"}</Badge></TableCell>
                 <TableCell className="pr-5 text-right">
-                  <DropdownMenu>
+                  {canManage && <DropdownMenu>
                     <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${dept.name}`}><MoreVertical /></Button>} />
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => openEdit(dept)}>Edit</DropdownMenuItem>
                       <DropdownMenuItem variant={dept.isActive ? "destructive" : "default"} onClick={() => handleToggleActive(dept)}>{dept.isActive ? "Deactivate" : "Reactivate"}</DropdownMenuItem>
                       <DropdownMenuItem variant="destructive" onClick={() => setDepartmentToDelete(dept)}><Trash2 className="size-4" /> Delete</DropdownMenuItem>
                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  </DropdownMenu>}
                 </TableCell>
               </TableRow>
             ))}

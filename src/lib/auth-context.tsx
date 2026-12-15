@@ -9,6 +9,7 @@ interface AuthContextValue {
   employee: AuthEmployee | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  refresh: () => Promise<void>;
   logout: () => void;
 }
 
@@ -20,6 +21,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => typeof window !== "undefined" && !!localStorage.getItem("mireva_token"),
   );
   const router = useRouter();
+
+  const refresh = useCallback(async () => {
+    const data = await apiFetch<{ employee: AuthEmployee }>("/auth/me");
+    setEmployee(data.employee);
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem("mireva_token");
@@ -40,7 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       localStorage.setItem("mireva_token", data.token);
       setEmployee(data.employee);
-      router.push("/dashboard");
+      router.push(data.employee.permissions?.includes("VIEW_DASHBOARD") ? "/dashboard" : data.employee.permissions?.includes("VIEW_EMPLOYEES") ? "/employees" : "/leave");
     },
     [router],
   );
@@ -52,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   return (
-    <AuthContext.Provider value={{ employee, loading, login, logout }}>
+    <AuthContext.Provider value={{ employee, loading, login, refresh, logout }}>
       {children}
     </AuthContext.Provider>
   );

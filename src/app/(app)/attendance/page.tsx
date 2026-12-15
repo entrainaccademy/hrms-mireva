@@ -16,13 +16,15 @@ import { EmptyState } from "@/components/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FaceEnrollments } from "./face-enrollments";
 
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const timeLabel = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "—");
 
 export default function AttendancePage() {
   const { employee } = useAuth();
-  const admin = employee?.role === "super_admin" || employee?.role === "hr_admin";
+  const admin = employee?.permissions?.includes("MANAGE_ATTENDANCE");
+  const [section, setSection] = useState<"daily" | "faces" | "location">("daily");
   const [viewSelfie, setViewSelfie] = useState<string | null>(null);
   const [correction, setCorrection] = useState<{ record: Attendance; field: "checkIn" | "checkOut" } | null>(null);
   const [correctionValue, setCorrectionValue] = useState("");
@@ -41,9 +43,9 @@ export default function AttendancePage() {
   params.set("to", date);
   if (status !== "all") params.set("status", status);
   if (department) params.set("department", department);
-  const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>(admin && date ? `/attendance?${params}` : null);
-  const { data: departmentsData } = useApi<{ departments: Department[] }>(admin ? "/departments" : null);
-  const { data: workplacesData, reload: reloadWorkplaces } = useApi<{ workplaces: Workplace[] }>(admin ? "/attendance/workplaces" : null);
+  const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>(admin && section === "daily" && date ? `/attendance?${params}` : null);
+  const { data: departmentsData } = useApi<{ departments: Department[] }>(admin && section === "daily" ? "/departments" : null);
+  const { data: workplacesData, loading: workplacesLoading, error: workplacesError, reload: reloadWorkplaces } = useApi<{ workplaces: Workplace[] }>(admin && section === "location" ? "/attendance/workplaces" : null);
   const records = data?.attendance ?? [];
   const workplaces = workplacesData?.workplaces ?? [];
   const departments = departmentsData?.departments ?? [];
@@ -81,10 +83,11 @@ export default function AttendancePage() {
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-3xl font-semibold tracking-tight">Attendance</h1>
-
-      <WorkplaceSection workplace={workplaces[0] ?? null} onSaved={reloadWorkplaces} />
-
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-6 rounded-xl border bg-card px-5 shadow-sm" role="tablist" aria-label="Attendance sections">
+          {([ ["daily", "Daily attendance"], ["faces", "Face enrollment"], ["location", "Workplace location"] ] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={section === id} onClick={() => setSection(id)} className={`border-b-2 py-3 text-sm font-medium transition-colors ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
+        </div>
+        {section === "daily" && <div role="tabpanel" className="overflow-hidden rounded-xl border bg-card shadow-sm">
           <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
             <div className="flex flex-col gap-1"><Label htmlFor="attDate" className="text-xs">Date</Label><Input id="attDate" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-9 w-40" /></div>
             <div className="flex flex-col gap-1"><Label htmlFor="attDept" className="text-xs">Department</Label>
@@ -111,16 +114,15 @@ export default function AttendancePage() {
                 <TableHead>Check-out</TableHead>
                 <TableHead>Working hours</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="pr-5 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                Array.from({ length: 4 }).map((_, index) => <TableRow key={index}>{Array.from({ length: 6 }).map((_, cell) => <TableCell key={cell}><Skeleton className="h-5 max-w-32" /></TableCell>)}</TableRow>)
+                Array.from({ length: 4 }).map((_, index) => <TableRow key={index}>{Array.from({ length: 5 }).map((_, cell) => <TableCell key={cell}><Skeleton className="h-5 max-w-32" /></TableCell>)}</TableRow>)
               ) : error ? (
-                <TableRow><TableCell colSpan={6} className="p-0"><EmptyState icon={CalendarCheck} title="Could not load attendance" description={error} action={<Button variant="outline" onClick={reload}>Try again</Button>} /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="p-0"><EmptyState icon={CalendarCheck} title="Could not load attendance" description={error} action={<Button variant="outline" onClick={reload}>Try again</Button>} /></TableCell></TableRow>
               ) : records.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="p-0"><EmptyState icon={CalendarCheck} title="No attendance records" description="No one has checked in for this date yet." /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="p-0"><EmptyState icon={CalendarCheck} title="No attendance records" description="No one has checked in for this date yet." /></TableCell></TableRow>
               ) : (
                 records.map((record) => (
                   <TableRow key={record._id} className="h-16 even:bg-muted/20">
@@ -128,13 +130,15 @@ export default function AttendancePage() {
                     <TableCell><PunchCell punch={record.checkIn} onView={setViewSelfie} onCorrect={() => setCorrection({ record, field: "checkIn" })} /></TableCell>
                     <TableCell><PunchCell punch={record.checkOut} onView={setViewSelfie} onCorrect={() => setCorrection({ record, field: "checkOut" })} /></TableCell>
                     <TableCell>{record.workingHours != null ? `${record.workingHours}h` : "—"}</TableCell>
-                    <TableCell>{record.isLate ? <Badge variant="outline" className="bg-amber-50 text-amber-800">Late</Badge> : <Badge variant="outline" className="bg-emerald-50 text-emerald-800">On time</Badge>}</TableCell>
-                    <TableCell className="pr-5 text-right text-xs text-muted-foreground">{record.corrections.length > 0 ? `${record.corrections.length} correction(s)` : ""}</TableCell>
+                    <TableCell>{record.isLate ? <Badge variant="outline" className="bg-amber-50 text-amber-800">Late</Badge> : <Badge variant="outline" className="bg-emerald-50 text-emerald-800">On time</Badge>}{record.corrections.length > 0 && <span className="ml-2 text-xs text-muted-foreground">{record.corrections.length} correction(s)</span>}</TableCell>
                   </TableRow>
                 ))
               )}
             </TableBody>
           </Table>
+        </div>}
+        {section === "faces" && <div role="tabpanel"><FaceEnrollments /></div>}
+        {section === "location" && <div role="tabpanel">{workplacesLoading ? <Skeleton className="h-72 w-full" /> : workplacesError ? <EmptyState icon={MapPin} title="Could not load workplace location" description={workplacesError} action={<Button variant="outline" onClick={reloadWorkplaces}>Try again</Button>} /> : <WorkplaceSection key={workplaces[0]?._id ?? "new"} workplace={workplaces[0] ?? null} onSaved={reloadWorkplaces} />}</div>}
       </div>
 
       <Dialog open={!!viewSelfie} onOpenChange={(open) => !open && setViewSelfie(null)}>

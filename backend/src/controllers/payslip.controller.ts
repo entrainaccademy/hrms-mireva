@@ -4,7 +4,7 @@ import { LeaveRequest } from "../models/leave-request.model";
 import { LeaveType } from "../models/leave-type.model";
 import { Payslip } from "../models/payslip.model";
 
-const isPayrollAdmin = (role?: string) => role === "super_admin" || role === "hr_admin" || role === "accountant";
+const isPayrollAdmin = (permissions?: readonly string[]) => !!permissions?.includes("MANAGE_PAYSLIPS");
 const dayMs = 24 * 60 * 60 * 1000;
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -95,7 +95,7 @@ export async function generatePayslip(req: Request, res: Response) {
 }
 
 export async function listPayslips(req: Request, res: Response) {
-  const admin = isPayrollAdmin(req.auth?.role);
+  const admin = isPayrollAdmin(req.auth?.permissions);
   const { employee, month, year, status } = req.query as Record<string, string>;
 
   const filter: Record<string, unknown> = {};
@@ -127,7 +127,7 @@ export async function getPayslip(req: Request, res: Response) {
     res.status(404).json({ message: "Payslip not found" });
     return;
   }
-  const admin = isPayrollAdmin(req.auth?.role);
+  const admin = isPayrollAdmin(req.auth?.permissions);
   const ownsIt = payslip.employee._id.toString() === req.auth!.employeeId;
   if (!admin && !ownsIt) {
     res.status(403).json({ message: "Insufficient permissions" });

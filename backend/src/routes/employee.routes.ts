@@ -6,20 +6,24 @@ import {
   getEmployee,
   listEmployees,
   updateEmployee,
+  changeEmployeeRole,
+  changeEmployeeAccessRole,
 } from "../controllers/employee.controller";
-import { authenticate, authorize } from "../middlewares/auth.middleware";
+import { authenticate, authorizePermission } from "../middlewares/auth.middleware";
 import { validateBody } from "../middlewares/validate.middleware";
-import { createEmployeeSchema, updateEmployeeSchema } from "../validators/employee.validator";
+import { changeEmployeeAccessRoleSchema, changeEmployeeRoleSchema, createEmployeeSchema, updateEmployeeSchema } from "../validators/employee.validator";
 
 const router = Router();
 
 router.use(authenticate);
 
-router.get("/", listEmployees);
-router.get("/:id", getEmployee);
-router.post("/", authorize("super_admin", "hr_admin"), validateBody(createEmployeeSchema), createEmployee);
-router.patch("/:id", authorize("super_admin", "hr_admin"), validateBody(updateEmployeeSchema), updateEmployee);
-router.delete("/:id", authorize("super_admin", "hr_admin"), deactivateEmployee);
-router.delete("/:id/permanent", authorize("super_admin", "hr_admin"), permanentlyDeleteEmployee);
+router.get("/", authorizePermission("VIEW_EMPLOYEES"), listEmployees);
+router.get("/:id", authorizePermission("VIEW_EMPLOYEES"), getEmployee);
+router.patch("/:id/role", authorizePermission("MANAGE_ROLES"), validateBody(changeEmployeeRoleSchema), changeEmployeeRole);
+router.patch("/:id/access-role", authorizePermission("MANAGE_ROLES"), validateBody(changeEmployeeAccessRoleSchema), changeEmployeeAccessRole);
+router.post("/", authorizePermission("MANAGE_EMPLOYEES"), validateBody(createEmployeeSchema), createEmployee);
+router.patch("/:id", authorizePermission("MANAGE_EMPLOYEES"), validateBody(updateEmployeeSchema), updateEmployee);
+router.delete("/:id", authorizePermission("MANAGE_EMPLOYEES"), deactivateEmployee);
+router.delete("/:id/permanent", authorizePermission("MANAGE_EMPLOYEES"), permanentlyDeleteEmployee);
 
 export default router;

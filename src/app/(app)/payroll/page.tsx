@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2, Plus, Trash2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { useApi } from "@/lib/use-api";
+import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
 import type { SalaryComponent, SalaryComponentCategory } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 export default function PayrollPage() {
+  const { employee } = useAuth();
+  const canManage = !!employee?.permissions?.includes("MANAGE_PAYROLL");
   const { data, loading, error, reload } = useApi<{ salaryComponents: SalaryComponent[] }>("/payroll/components");
   const components = data?.salaryComponents ?? [];
   const [open, setOpen] = useState(false);
@@ -78,7 +81,7 @@ export default function PayrollPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Payroll</h1>
-        <Button onClick={() => openDialog()}><Plus /> Add salary component</Button>
+        {canManage && <Button onClick={() => openDialog()}><Plus /> Add salary component</Button>}
       </div>
 
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
@@ -110,11 +113,11 @@ export default function PayrollPage() {
                   <TableCell className="capitalize">{component.category}</TableCell>
                   <TableCell><Badge variant="outline">{component.isActive ? "Active" : "Inactive"}</Badge></TableCell>
                   <TableCell className="pr-5 text-right">
-                    <div className="flex justify-end gap-2">
+                    {canManage && <div className="flex justify-end gap-2">
                       <Button size="sm" variant="outline" onClick={() => openDialog(component)}>Edit</Button>
                       <Button size="sm" variant="outline" onClick={() => toggleActive(component)}>{component.isActive ? "Deactivate" : "Activate"}</Button>
                       <Button size="icon-sm" variant="ghost" aria-label={`Delete ${component.name}`} onClick={() => setDeleteTarget(component)}><Trash2 className="size-4 text-destructive" /></Button>
-                    </div>
+                    </div>}
                   </TableCell>
                 </TableRow>
               ))
