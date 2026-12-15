@@ -22,7 +22,7 @@ type Action = { kind: "approve" | "reject" | "cancel" | "deleteRequest"; request
 
 export default function LeavePage() {
   const { employee } = useAuth();
-  const admin = employee?.permissions?.includes("APPROVE_LEAVE");
+  const admin = !!employee?.permissions?.includes("APPROVE_LEAVE");
   const canManageTypes = employee?.permissions?.includes("MANAGE_LEAVE_TYPES");
   const canRequest = employee?.permissions?.includes("REQUEST_LEAVE");
   const myId = employee?.id ?? (employee as unknown as { _id?: string } | null)?._id;

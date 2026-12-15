@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { BarChart3, Download } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useApi } from "@/lib/use-api";
@@ -29,8 +29,16 @@ export default function ReportsPage() {
   const available = (Object.keys(labels) as ReportType[]).filter((type) => employee?.permissions?.includes(permissions[type]) || (type === "employees" && (employee?.permissions?.includes("MANAGE_EMPLOYEES") || employee?.permissions?.includes("MANAGE_ROLES"))));
   const [selected, setSelected] = useState<ReportType>("employees");
   const type = available.includes(selected) ? selected : available[0];
-  const [from, setFrom] = useState(() => { const date = new Date(); return dateString(new Date(date.getFullYear(), date.getMonth(), 1)); });
-  const [to, setTo] = useState(() => dateString(new Date()));
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  useEffect(() => {
+    startTransition(() => {
+      const date = new Date();
+      setFrom(dateString(new Date(date.getFullYear(), date.getMonth(), 1)));
+      setTo(dateString(date));
+    });
+  }, []);
   const valid = Boolean(from && to && from <= to && (new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) <= 366 * 86400000);
   const path = type && valid ? `/reports?type=${type}&from=${from}&to=${to}` : null;
   const { data, loading, error, reload } = useApi<Report>(path);
