@@ -10,7 +10,7 @@ import bcrypt from "bcryptjs";
 export async function login(req: Request, res: Response) {
   const { email, password } = req.body as LoginInput;
 
-  const employee = await Employee.findOne({ email }).select("+passwordHash");
+  const employee = await Employee.findOne({ email }).select("+passwordHash").populate("designation", "title");
   if (!employee || employee.employmentStatus !== "active") {
     res.status(401).json({ message: "Invalid email or password" });
     return;
@@ -35,6 +35,7 @@ export async function login(req: Request, res: Response) {
       lastName: employee.lastName,
       email: employee.email,
       role: employee.role,
+      designation: employee.designation ?? null,
       accessRole: customRole ? { _id: customRole._id, name: customRole.name } : null,
       permissions: customRole ? customRole.permissions : SYSTEM_PERMISSIONS[employee.role],
     },

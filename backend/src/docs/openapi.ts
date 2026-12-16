@@ -51,7 +51,8 @@ export const openapiDocument = {
           firstName: { type: "string" },
           lastName: { type: "string" },
           email: { type: "string", format: "email" },
-          role: { type: "string", enum: ["super_admin", "hr_admin", "manager", "accountant"] },
+          role: { type: "string", enum: ["super_admin", "hr_admin", "manager", "accountant"], description: "System permission level, not the employee's job title. See designation for that." },
+          designation: { oneOf: [{ type: "object" }, { type: "null" }], description: "The employee's job title (e.g. Manager, HR, Barista, Staff, Server), populated as { _id, title }. Unrelated to role." },
         },
       },
       LoginResponse: {

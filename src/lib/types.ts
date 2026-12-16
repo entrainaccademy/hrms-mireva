@@ -84,6 +84,7 @@ export interface AuthEmployee {
   lastName: string;
   email: string;
   role: Role;
+  designation?: { _id: string; title: string } | null;
   accessRole?: { _id: string; name: string } | null;
   permissions?: Permission[];
 }
