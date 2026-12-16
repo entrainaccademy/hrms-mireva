@@ -150,7 +150,6 @@ export interface AttendancePunch {
   at: string;
   latitude: number;
   longitude: number;
-  selfieUrl: string;
   distanceMeters: number;
   withinRadius: boolean;
 }

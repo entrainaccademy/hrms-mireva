@@ -48,8 +48,7 @@ Not yet built: employee documents upload UI, reporting-manager assignment UI, an
 
 ## 4. Attendance Management
 - [ ] Daily/monthly attendance records
-- [ ] Check-in/check-out times
-- [ ] Live selfies view
+- [ ] Swipe check-in/check-out (no face capture)
 - [ ] GPS location + accuracy view
 - [ ] Workplace-boundary verification (backend-validated)
 - [ ] Total working hours calculation
@@ -59,7 +58,7 @@ Not yet built: employee documents upload UI, reporting-manager assignment UI, an
 - [ ] Manual correction with mandatory reason + history
 - [ ] Filters (employee/department/status/date)
 - [ ] Export reports
-- [ ] Backend ready for future mobile app (selfie + GPS capture, camera-only)
+- [ ] Backend ready for mobile app (GPS-only swipe capture)
 
 ## 5. Shift Management
 - [ ] Create/manage shifts
@@ -158,7 +157,7 @@ Not yet built: employee documents upload UI, reporting-manager assignment UI, an
 ## 14. Security
 - [ ] Secure auth & authorization
 - [ ] Backend role/permission validation
-- [ ] Private storage for documents/selfies/payslips
+- [ ] Private storage for documents/payslips
 - [ ] Server-side attendance location validation
 - [ ] Server-generated attendance timestamps
 - [ ] Input validation

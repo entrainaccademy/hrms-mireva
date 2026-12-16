@@ -4,7 +4,6 @@ import { Attendance } from "../models/attendance.model";
 import { Workplace, type WorkplaceDoc } from "../models/workplace.model";
 import { Employee } from "../models/employee.model";
 import { distanceMeters } from "../utils/geo.util";
-import { verifyAttendanceFace } from "../utils/face-verification.util";
 
 function istDateOnly(at: Date = new Date()): Date {
   const parts = Object.fromEntries(
@@ -32,7 +31,7 @@ async function findNearestWorkplace(latitude: number, longitude: number): Promis
 
 export async function checkIn(req: Request, res: Response) {
   const employeeId = req.auth!.employeeId;
-  const { latitude, longitude, selfie } = req.body as { latitude: number; longitude: number; selfie: string };
+  const { latitude, longitude } = req.body as { latitude: number; longitude: number };
 
   const nearest = await findNearestWorkplace(latitude, longitude);
   if (!nearest) {
@@ -54,15 +53,12 @@ export async function checkIn(req: Request, res: Response) {
     return;
   }
 
-  const face = await verifyAttendanceFace(employeeId, selfie);
-  if (!face.ok) { res.status(face.status).json({ code: face.code, message: face.message }); return; }
-
   const now = new Date();
   const [startHour, startMinute] = workplace.shiftStartTime.split(":").map(Number);
   const [nowHour, nowMinute] = istTimeOfDay(now).split(":").map(Number);
   const isLate = nowHour * 60 + nowMinute > startHour * 60 + startMinute + workplace.graceMinutes;
 
-  const checkIn = { at: now, latitude, longitude, selfieUrl: selfie, distanceMeters: Math.round(distance), withinRadius, workplace: workplace._id, workplaceName: workplace.name };
+  const checkIn = { at: now, latitude, longitude, distanceMeters: Math.round(distance), withinRadius, workplace: workplace._id, workplaceName: workplace.name };
   const attendance = existing
     ? await Attendance.findByIdAndUpdate(existing._id, { checkIn, isLate }, { new: true, runValidators: true })
     : await Attendance.create({ employee: employeeId, date, checkIn, isLate });
@@ -72,7 +68,7 @@ export async function checkIn(req: Request, res: Response) {
 
 export async function checkOut(req: Request, res: Response) {
   const employeeId = req.auth!.employeeId;
-  const { latitude, longitude, selfie } = req.body as { latitude: number; longitude: number; selfie: string };
+  const { latitude, longitude } = req.body as { latitude: number; longitude: number };
 
   const nearest = await findNearestWorkplace(latitude, longitude);
   if (!nearest) {
@@ -98,11 +94,8 @@ export async function checkOut(req: Request, res: Response) {
     return;
   }
 
-  const face = await verifyAttendanceFace(employeeId, selfie);
-  if (!face.ok) { res.status(face.status).json({ code: face.code, message: face.message }); return; }
-
   const now = new Date();
-  attendance.checkOut = { at: now, latitude, longitude, selfieUrl: selfie, distanceMeters: Math.round(distance), withinRadius, workplace: workplace._id, workplaceName: workplace.name };
+  attendance.checkOut = { at: now, latitude, longitude, distanceMeters: Math.round(distance), withinRadius, workplace: workplace._id, workplaceName: workplace.name };
   attendance.workingHours = Math.round(((now.getTime() - attendance.checkIn.at.getTime()) / 3_600_000) * 100) / 100;
   await attendance.save();
 

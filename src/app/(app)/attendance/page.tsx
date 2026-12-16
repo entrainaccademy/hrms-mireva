@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useState } from "react";
-import { CalendarCheck, Loader2, MapPin } from "lucide-react";
+import { CalendarCheck, Loader2, LogIn, LogOut, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
 import { useApi } from "@/lib/use-api";
@@ -16,7 +16,6 @@ import { EmptyState } from "@/components/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FaceEnrollments } from "./face-enrollments";
 
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const timeLabel = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "—");
@@ -24,8 +23,123 @@ const timeLabel = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-
 export default function AttendancePage() {
   const { employee } = useAuth();
   const admin = employee?.permissions?.includes("MANAGE_ATTENDANCE");
-  const [section, setSection] = useState<"daily" | "faces" | "location">("daily");
-  const [viewSelfie, setViewSelfie] = useState<string | null>(null);
+  return admin ? <AdminAttendance /> : <MyAttendance />;
+}
+
+function getCurrentPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Location is not supported on this device"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      resolve,
+      () => reject(new Error("Could not get your current location. Turn on location access and try again.")),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  });
+}
+
+function MyAttendance() {
+  const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>("/attendance/me");
+  const [punching, setPunching] = useState<"in" | "out" | null>(null);
+  const [today, setToday] = useState("");
+
+  useEffect(() => {
+    startTransition(() => setToday(todayStr()));
+  }, []);
+
+  const records = data?.attendance ?? [];
+  const todayRecord = records.find((record) => record.date.slice(0, 10) === today);
+
+  async function punch(kind: "in" | "out") {
+    setPunching(kind);
+    try {
+      const position = await getCurrentPosition();
+      await apiFetch(`/attendance/check-${kind}`, {
+        method: "POST",
+        body: JSON.stringify({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+      });
+      toast.success(kind === "in" ? "Swiped in" : "Swiped out");
+      reload();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Could not record attendance");
+    } finally {
+      setPunching(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <h1 className="text-3xl font-semibold tracking-tight">Attendance</h1>
+      <Card>
+        <CardHeader><CardTitle className="text-base">Today</CardTitle></CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-8">
+            <div>
+              <p className="text-xs text-muted-foreground">Check-in</p>
+              <p className="text-lg font-semibold">{timeLabel(todayRecord?.checkIn?.at)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Check-out</p>
+              <p className="text-lg font-semibold">{timeLabel(todayRecord?.checkOut?.at)}</p>
+            </div>
+            {todayRecord && (
+              <Badge variant="outline" className={todayRecord.isLate ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}>
+                {todayRecord.isLate ? "Late" : "On time"}
+              </Badge>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={() => punch("in")} disabled={!!punching || !!todayRecord?.checkIn}>
+              {punching === "in" ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />} Swipe in
+            </Button>
+            <Button variant="outline" onClick={() => punch("out")} disabled={!!punching || !todayRecord?.checkIn || !!todayRecord?.checkOut}>
+              {punching === "out" ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />} Swipe out
+            </Button>
+          </div>
+          <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="size-3" /> You need to be within the office location to swipe in or out.</p>
+        </CardContent>
+      </Card>
+
+      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        <Table>
+          <TableHeader className="bg-muted">
+            <TableRow>
+              <TableHead className="pl-5">Date</TableHead>
+              <TableHead>Check-in</TableHead>
+              <TableHead>Check-out</TableHead>
+              <TableHead>Working hours</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+              Array.from({ length: 4 }).map((_, index) => <TableRow key={index}>{Array.from({ length: 5 }).map((_, cell) => <TableCell key={cell}><Skeleton className="h-5 max-w-32" /></TableCell>)}</TableRow>)
+            ) : error ? (
+              <TableRow><TableCell colSpan={5} className="p-0"><EmptyState icon={CalendarCheck} title="Could not load attendance" description={error} action={<Button variant="outline" onClick={reload}>Try again</Button>} /></TableCell></TableRow>
+            ) : records.length === 0 ? (
+              <TableRow><TableCell colSpan={5} className="p-0"><EmptyState icon={CalendarCheck} title="No attendance yet" description="Your check-ins will show up here." /></TableCell></TableRow>
+            ) : (
+              records.map((record) => (
+                <TableRow key={record._id} className="h-14 even:bg-muted/20">
+                  <TableCell className="pl-5 font-medium">{new Date(record.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</TableCell>
+                  <TableCell>{timeLabel(record.checkIn?.at)}</TableCell>
+                  <TableCell>{timeLabel(record.checkOut?.at)}</TableCell>
+                  <TableCell>{record.workingHours != null ? `${record.workingHours}h` : "—"}</TableCell>
+                  <TableCell>{record.isLate ? <Badge variant="outline" className="bg-amber-50 text-amber-800">Late</Badge> : <Badge variant="outline" className="bg-emerald-50 text-emerald-800">On time</Badge>}</TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
+function AdminAttendance() {
+  const [section, setSection] = useState<"daily" | "location">("daily");
   const [correction, setCorrection] = useState<{ record: Attendance; field: "checkIn" | "checkOut" } | null>(null);
   const [correctionValue, setCorrectionValue] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
@@ -43,9 +157,9 @@ export default function AttendancePage() {
   params.set("to", date);
   if (status !== "all") params.set("status", status);
   if (designationFilter) params.set("designation", designationFilter);
-  const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>(admin && section === "daily" && date ? `/attendance?${params}` : null);
-  const { data: designationsData } = useApi<{ designations: Designation[] }>(admin && section === "daily" ? "/designations" : null);
-  const { data: workplacesData, loading: workplacesLoading, error: workplacesError, reload: reloadWorkplaces } = useApi<{ workplaces: Workplace[] }>(admin && section === "location" ? "/attendance/workplaces" : null);
+  const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>(section === "daily" && date ? `/attendance?${params}` : null);
+  const { data: designationsData } = useApi<{ designations: Designation[] }>(section === "daily" ? "/designations" : null);
+  const { data: workplacesData, loading: workplacesLoading, error: workplacesError, reload: reloadWorkplaces } = useApi<{ workplaces: Workplace[] }>(section === "location" ? "/attendance/workplaces" : null);
   const records = data?.attendance ?? [];
   const workplaces = workplacesData?.workplaces ?? [];
   const designations = designationsData?.designations ?? [];
@@ -71,21 +185,12 @@ export default function AttendancePage() {
     }
   }
 
-  if (!admin) {
-    return (
-      <div className="flex flex-col gap-5">
-        <h1 className="text-3xl font-semibold tracking-tight">Attendance</h1>
-        <EmptyState icon={CalendarCheck} title="Administrators only" description="Attendance is marked from the employee app and reviewed here by HR administrators." />
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-3xl font-semibold tracking-tight">Attendance</h1>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-6 rounded-xl border bg-card px-5 shadow-sm" role="tablist" aria-label="Attendance sections">
-          {([ ["daily", "Daily attendance"], ["faces", "Face enrollment"], ["location", "Workplace location"] ] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={section === id} onClick={() => setSection(id)} className={`border-b-2 py-3 text-sm font-medium transition-colors ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
+          {([ ["daily", "Daily attendance"], ["location", "Workplace location"] ] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={section === id} onClick={() => setSection(id)} className={`border-b-2 py-3 text-sm font-medium transition-colors ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
         </div>
         {section === "daily" && <div role="tabpanel" className="overflow-hidden rounded-xl border bg-card shadow-sm">
           <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
@@ -122,13 +227,13 @@ export default function AttendancePage() {
               ) : error ? (
                 <TableRow><TableCell colSpan={5} className="p-0"><EmptyState icon={CalendarCheck} title="Could not load attendance" description={error} action={<Button variant="outline" onClick={reload}>Try again</Button>} /></TableCell></TableRow>
               ) : records.length === 0 ? (
-                <TableRow><TableCell colSpan={5} className="p-0"><EmptyState icon={CalendarCheck} title="No attendance records" description="No one has checked in for this date yet." /></TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="p-0"><EmptyState icon={CalendarCheck} title="No attendance records" description="No one has swiped in for this date yet." /></TableCell></TableRow>
               ) : (
                 records.map((record) => (
                   <TableRow key={record._id} className="h-16 even:bg-muted/20">
                     <TableCell className="pl-5"><span className="font-semibold">{record.employee.firstName} {record.employee.lastName}</span><span className="block text-xs text-muted-foreground">{record.employee.employeeId}</span></TableCell>
-                    <TableCell><PunchCell punch={record.checkIn} onView={setViewSelfie} onCorrect={() => setCorrection({ record, field: "checkIn" })} /></TableCell>
-                    <TableCell><PunchCell punch={record.checkOut} onView={setViewSelfie} onCorrect={() => setCorrection({ record, field: "checkOut" })} /></TableCell>
+                    <TableCell><PunchCell punch={record.checkIn} onCorrect={() => setCorrection({ record, field: "checkIn" })} /></TableCell>
+                    <TableCell><PunchCell punch={record.checkOut} onCorrect={() => setCorrection({ record, field: "checkOut" })} /></TableCell>
                     <TableCell>{record.workingHours != null ? `${record.workingHours}h` : "—"}</TableCell>
                     <TableCell>{record.isLate ? <Badge variant="outline" className="bg-amber-50 text-amber-800">Late</Badge> : <Badge variant="outline" className="bg-emerald-50 text-emerald-800">On time</Badge>}{record.corrections.length > 0 && <span className="ml-2 text-xs text-muted-foreground">{record.corrections.length} correction(s)</span>}</TableCell>
                   </TableRow>
@@ -137,19 +242,8 @@ export default function AttendancePage() {
             </TableBody>
           </Table>
         </div>}
-        {section === "faces" && <div role="tabpanel"><FaceEnrollments /></div>}
         {section === "location" && <div role="tabpanel">{workplacesLoading ? <Skeleton className="h-72 w-full" /> : workplacesError ? <EmptyState icon={MapPin} title="Could not load workplace location" description={workplacesError} action={<Button variant="outline" onClick={reloadWorkplaces}>Try again</Button>} /> : <WorkplaceSection key={workplaces[0]?._id ?? "new"} workplace={workplaces[0] ?? null} onSaved={reloadWorkplaces} />}</div>}
       </div>
-
-      <Dialog open={!!viewSelfie} onOpenChange={(open) => !open && setViewSelfie(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader><DialogTitle>Selfie</DialogTitle></DialogHeader>
-          {viewSelfie && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={viewSelfie} alt="Attendance selfie" className="w-full rounded-lg" />
-          )}
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={!!correction} onOpenChange={(open) => { if (!open && !correcting) { setCorrection(null); setCorrectionValue(""); setCorrectionReason(""); } }}>
         <DialogContent className="gap-6 p-6 sm:max-w-xl sm:p-8">
@@ -171,14 +265,10 @@ export default function AttendancePage() {
   );
 }
 
-function PunchCell({ punch, onView, onCorrect }: { punch?: Attendance["checkIn"]; onView: (url: string) => void; onCorrect: () => void }) {
+function PunchCell({ punch, onCorrect }: { punch?: Attendance["checkIn"]; onCorrect: () => void }) {
   if (!punch) return <span className="text-muted-foreground">—</span>;
   return (
     <div className="flex items-center gap-2">
-      <button type="button" onClick={() => onView(punch.selfieUrl)} className="size-9 shrink-0 overflow-hidden rounded-full border">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={punch.selfieUrl} alt="Selfie" className="h-full w-full object-cover" />
-      </button>
       <div>
         <p className="font-medium">{timeLabel(punch.at)}</p>
         <p className={`flex items-center gap-1 text-xs ${punch.withinRadius ? "text-muted-foreground" : "text-destructive"}`}><MapPin className="size-3" /> {punch.distanceMeters}m</p>

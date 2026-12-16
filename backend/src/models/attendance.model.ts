@@ -4,7 +4,6 @@ interface AttendancePunch {
   at: Date;
   latitude: number;
   longitude: number;
-  selfieUrl: string;
   distanceMeters: number;
   withinRadius: boolean;
   workplace?: Types.ObjectId;
@@ -38,7 +37,6 @@ const punchSchema = new Schema<AttendancePunch>(
     at: { type: Date, required: true },
     latitude: { type: Number, required: true },
     longitude: { type: Number, required: true },
-    selfieUrl: { type: String, required: true },
     distanceMeters: { type: Number, required: true },
     withinRadius: { type: Boolean, required: true },
     workplace: { type: Schema.Types.ObjectId, ref: "Workplace" },

@@ -31,7 +31,7 @@ export const openapiDocument = {
         type: "object",
         properties: {
           message: { type: "string" },
-          code: { type: "string", description: "Stable machine-readable code when provided. Face attendance failures use the codes documented on check-in and check-out." },
+          code: { type: "string", description: "Stable machine-readable code when provided." },
           issues: { type: "array", items: { type: "object" }, nullable: true },
         },
       },
@@ -203,7 +203,6 @@ export const openapiDocument = {
           at: { type: "string", format: "date-time" },
           latitude: { type: "number" },
           longitude: { type: "number" },
-          selfieUrl: { type: "string", description: "data: URL (base64), e.g. data:image/jpeg;base64,..." },
           distanceMeters: { type: "number" },
           withinRadius: { type: "boolean" },
           workplaceName: { type: "string" },
@@ -235,24 +234,10 @@ export const openapiDocument = {
       },
       PunchRequest: {
         type: "object",
-        required: ["latitude", "longitude", "selfie"],
+        required: ["latitude", "longitude"],
         properties: {
           latitude: { type: "number", minimum: -90, maximum: 90 },
           longitude: { type: "number", minimum: -180, maximum: 180 },
-          selfie: {
-            type: "string",
-            description: "A live camera-captured JPEG/PNG/WebP photo as a base64 data URL, under ~1.5MB. Must come from the device camera at the moment of punching in — never a gallery/file upload.",
-            example: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD...",
-          },
-        },
-      },
-      FaceEnrollment: {
-        type: "object",
-        properties: {
-          status: { type: "string", enum: ["pending", "approved", "rejected"] },
-          submittedAt: { type: "string", format: "date-time" },
-          reviewedAt: { type: "string", format: "date-time", nullable: true },
-          reviewNote: { type: "string", nullable: true },
         },
       },
     },
@@ -558,37 +543,6 @@ export const openapiDocument = {
         responses: { "200": { description: "Published" }, "409": { description: "Already published" } },
       },
     },
-    "/attendance/face-enrollment/me": {
-      get: {
-        tags: ["Attendance"],
-        summary: "Get your face enrollment status",
-        responses: {
-          "200": {
-            description: "Enrollment status or null",
-            content: { "application/json": { schema: { type: "object", properties: { enrollment: { allOf: [{ $ref: "#/components/schemas/FaceEnrollment" }], nullable: true } } } } },
-          },
-        },
-      },
-      post: {
-        tags: ["Attendance"],
-        summary: "Submit a first-time camera capture for in-person HR review",
-        description: "An approved enrollment cannot be replaced until HR resets it. This submission does not itself prove liveness.",
-        requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["capture"], properties: { capture: { type: "string", description: "JPEG/PNG/WebP base64 data URL, at most 1.5 MB encoded" } } } } } },
-        responses: { "201": { description: "Submitted; status pending" }, "400": { $ref: "#/components/responses/ValidationError" }, "409": { description: "Already pending or approved" } },
-      },
-    },
-    "/attendance/face-enrollments": {
-      get: { tags: ["Attendance"], summary: "List face enrollments for HR review", responses: { "200": { description: "Enrollment list without capture images" }, "403": { $ref: "#/components/responses/Forbidden" } } },
-    },
-    "/attendance/face-enrollments/{id}/capture": {
-      get: { tags: ["Attendance"], summary: "Get an employee's enrollment capture for HR review", parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }], responses: { "200": { description: "Capture data URL and status" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" } } },
-    },
-    "/attendance/face-enrollments/{id}/review": {
-      patch: { tags: ["Attendance"], summary: "Approve or reject a pending enrollment after in-person identity check", parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["decision"], properties: { decision: { type: "string", enum: ["approved", "rejected"] }, reviewNote: { type: "string", maxLength: 500 } } } } } }, responses: { "200": { description: "Reviewed" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: "Pending enrollment not found" } } },
-    },
-    "/attendance/face-enrollments/{id}": {
-      delete: { tags: ["Attendance"], summary: "Reset an employee's enrollment", parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }], responses: { "200": { description: "Reset" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { $ref: "#/components/responses/NotFound" } } },
-    },
     "/attendance/workplaces": {
       get: { tags: ["Attendance"], summary: "List configured workplaces", responses: { "200": { description: "Workplace list", content: { "application/json": { schema: { type: "object", properties: { workplaces: { type: "array", items: { $ref: "#/components/schemas/Workplace" } } } } } } } } },
       post: { tags: ["Attendance"], summary: "Create a workplace (super_admin, hr_admin)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["name", "latitude", "longitude", "radiusMeters", "shiftStartTime", "graceMinutes"], properties: { name: { type: "string" }, latitude: { type: "number" }, longitude: { type: "number" }, radiusMeters: { type: "number" }, shiftStartTime: { type: "string", example: "09:30" }, graceMinutes: { type: "number" } } } } } }, responses: { "201": { description: "Created" } } },
@@ -603,15 +557,14 @@ export const openapiDocument = {
         tags: ["Attendance"],
         summary: "Check in for today — employee app endpoint",
         description:
-          "Call this with the employee's current GPS position and a selfie captured live from the device camera at that moment (never a gallery/file upload). " +
-          "The server finds the nearest configured workplace and rejects with 403 if the employee is outside that workplace's radius. An approved face enrollment and a configured server-side liveness and face-match verifier are required. One check-in per employee per calendar day (Asia/Kolkata).",
+          "Call this with the employee's current GPS position (a live device reading, never a manually typed value). " +
+          "The server finds the nearest configured workplace and rejects with 403 if the employee is outside that workplace's radius. One check-in per employee per calendar day (Asia/Kolkata).",
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/PunchRequest" } } } },
         responses: {
           "201": { description: "Checked in", content: { "application/json": { schema: { type: "object", properties: { attendance: { $ref: "#/components/schemas/Attendance" } } } } } },
           "400": { description: "No workplace configured yet" },
-          "403": { description: "Outside workplace radius or face verification failed. Face codes: FACE_ENROLLMENT_REQUIRED, FACE_LIVENESS_FAILED, FACE_MISMATCH.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          "403": { description: "Outside the configured workplace radius", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "409": { description: "Already checked in today" },
-          "503": { description: "Face verifier is not configured, unavailable, or returned an invalid response. Codes: FACE_VERIFIER_NOT_CONFIGURED, FACE_VERIFIER_UNAVAILABLE, FACE_VERIFIER_INVALID_RESPONSE. No attendance is recorded.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
         },
       },
     },
@@ -619,14 +572,13 @@ export const openapiDocument = {
       post: {
         tags: ["Attendance"],
         summary: "Check out for today — employee app endpoint",
-        description: "Same rules as check-in: live selfie, approved face enrollment, server-side liveness and face match, and current GPS. Requires a prior check-in today with no check-out yet.",
+        description: "Same rules as check-in: current GPS within the workplace radius. Requires a prior check-in today with no check-out yet.",
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/PunchRequest" } } } },
         responses: {
           "200": { description: "Checked out", content: { "application/json": { schema: { type: "object", properties: { attendance: { $ref: "#/components/schemas/Attendance" } } } } } },
           "400": { description: "No workplace configured yet" },
-          "403": { description: "Outside workplace radius or face verification failed. Face codes: FACE_ENROLLMENT_REQUIRED, FACE_LIVENESS_FAILED, FACE_MISMATCH.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          "403": { description: "Outside the configured workplace radius", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
           "409": { description: "Not checked in yet, or already checked out" },
-          "503": { description: "Face verifier is not configured, unavailable, or returned an invalid response. Codes: FACE_VERIFIER_NOT_CONFIGURED, FACE_VERIFIER_UNAVAILABLE, FACE_VERIFIER_INVALID_RESPONSE. No check-out is recorded.", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
         },
       },
     },
@@ -722,7 +674,7 @@ export const openapiDocument = {
     "/notifications/devices": {
       post: {
         tags: ["Notifications"],
-        summary: "Register this device's Expo push token to receive push notifications (leave decisions, payslip published, face enrollment reviewed, new leave requests for approvers)",
+        summary: "Register this device's Expo push token to receive push notifications (leave decisions, payslip published, new leave requests for approvers)",
         requestBody: {
           required: true,
           content: {

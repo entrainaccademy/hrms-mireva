@@ -37,11 +37,10 @@ Every endpoint in the spec is tagged with which roles can call it. For your app,
 
 ## 4. Attendance — the core of your app
 
-This is the feature your app exists to drive. Read this section carefully; it encodes real business rules enforced server-side, not just UI conventions.
+This is the feature your app exists to drive. Attendance is a simple geofenced "swipe" — no camera, no face capture. Read this section carefully; it encodes real business rules enforced server-side, not just UI conventions.
 
 ### 4.1 Rules that are enforced by the backend, not just suggested
 
-- **Selfie must come from a live camera capture at the moment of punching in/out.** There is no "upload from gallery" concept anywhere in this system, by design. Your app should open the camera directly (not a file picker) and capture a frame right there. The backend cannot technically distinguish a live photo from a replayed one, but the product requirement is: camera only, never a file chooser.
 - **Location must be the device's live GPS reading at that moment** — never a manually typed lat/lng. Read it right before sending the request, not from a cached value.
 - **The backend validates the GPS position server-side.** It finds the nearest configured "workplace" (there's currently just one — Mireva Café's location, configured by an admin) and computes the distance. If the employee is farther than that workplace's configured radius, the request is **rejected with HTTP 403** and a message like `"You are 350m away from Main. Move within 200m to check in."` Your app must surface this message to the user — it's not a bug, it's the geofence doing its job.
 - **One check-in and one check-out per employee per calendar day**, where "day" is the Asia/Kolkata calendar date. Calling check-in twice in the same day returns `409 Conflict`. Calling check-out without a check-in, or twice, also returns `409`.
@@ -56,11 +55,9 @@ Both take the same body shape:
 ```json
 {
   "latitude": 12.9716,
-  "longitude": 77.5946,
-  "selfie": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD..."
+  "longitude": 77.5946
 }
 ```
-- `selfie` must be a base64 **data URL**, `image/jpeg`, `image/png`, or `image/webp`, and under roughly 1.5MB once base64-encoded. Compress/resize client-side before sending — don't send a raw multi-megapixel camera frame.
 - Successful check-in returns `201` with the full `attendance` record (including the computed `isLate`, `distanceMeters`, and which workplace matched). Successful check-out returns `200` with `workingHours` now calculated.
 - Failure cases to handle in your UI: `400` (no workplace configured at all — tell the user to contact HR), `403` (too far away — show the distance and ask them to get closer), `409` (already punched / punch order wrong).
 
@@ -73,16 +70,7 @@ Both take the same body shape:
 - Workplace configuration (location, radius, shift start, grace period) is set by an admin in the web app. Your app only ever reads GPS and sends it — it never needs to know or display the workplace's coordinates.
 - Manual corrections to a punch time are an **admin-only** action (`PATCH /api/attendance/{id}/correct`), done from the web app with a mandatory reason. Your app has no "edit my attendance" feature — if an employee punched wrong, they contact HR.
 - Multi-location support exists in the backend (an employee is matched to whichever configured workplace is nearest), but right now there is only one workplace. Don't build UI around picking a location.
-
-## 5. Face enrollment — may now block attendance check-in/out
-
-A face-recognition layer has been added on top of attendance. **This is not yet fully working in production** — the backend code exists, but the external face-verification service it depends on isn't deployed/configured yet, so check-in/check-out may currently fail with a `503` and code `FACE_VERIFIER_NOT_CONFIGURED` for any employee with an approved enrollment. Ask the backend team for current status before relying on this in a release build. The flow, once it's live:
-
-1. `GET /api/attendance/face-enrollment/me` — returns `{ enrollment: null }` if the employee has never enrolled, or `{ enrollment: { status, submittedAt, reviewedAt, reviewNote } }` where `status` is `"pending"`, `"approved"`, or `"rejected"`.
-2. `POST /api/attendance/face-enrollment/me` — body `{ "capture": "data:image/jpeg;base64,..." }` (same live-camera-only rule as attendance selfies). Submits/resubmits an enrollment for HR review; sets status to `pending`. Returns `409` if already `approved` (ask HR to reset it) or already `pending`.
-3. HR reviews it from the web app (approve/reject) — not something your app does.
-4. Once `approved`, every `check-in`/`check-out` call additionally runs a face-match + liveness check against the approved enrollment photo. Possible new failure codes on those endpoints (in the JSON error body's `code` field): `FACE_ENROLLMENT_REQUIRED` (403 — employee hasn't been approved yet, direct them to enroll), `FACE_VERIFIER_NOT_CONFIGURED` / `FACE_VERIFIER_UNAVAILABLE` (503 — not your bug, show "try again later / contact HR"), `FACE_LIVENESS_FAILED` / `FACE_MISMATCH` (403 — ask the user to retry the selfie).
-5. Build your UI to show enrollment status prominently (e.g., a banner: "Face enrollment pending HR review" / "Face enrollment rejected: resubmit") since an employee can't meaningfully use attendance without an approved enrollment once this is fully live.
+- There is no face enrollment or camera step anymore — attendance is GPS-only. A web version of this flow (swipe in/out from a browser) already exists in the admin app's Attendance page for any logged-in employee, if you want a reference implementation.
 
 ## 6. Leave
 
@@ -125,7 +113,7 @@ A face-recognition layer has been added on top of attendance. **This is not yet 
 - **Real push notifications now exist too**, via Expo's push service (no Firebase/APNs setup needed on your side if you're on Expo):
   1. After login, get the device's Expo push token (`expo-notifications`' `getExpoPushTokenAsync()`), then `POST /api/notifications/devices` with `{ "token": "ExponentPushToken[...]", "platform": "ios" | "android" | "web" }`.
   2. `DELETE /api/notifications/devices/{token}` when the user logs out (call this before `/auth/logout`).
-  3. You'll then receive pushes for: a new leave request to review (if you can approve leave), a decision on your own leave request, a payslip being published, and a face-enrollment review decision (§5). Each push's `data` payload has a `type` field (`leave-request`, `leave-decision`, `payslip-published`, `face-enrollment-review`) plus relevant ids — use it to deep-link.
+  3. You'll then receive pushes for: a new leave request to review (if you can approve leave), a decision on your own leave request, and a payslip being published. Each push's `data` payload has a `type` field (`leave-request`, `leave-decision`, `payslip-published`) plus relevant ids — use it to deep-link.
   4. Push delivery is best-effort (fire-and-forget on the backend) — always keep the in-app feed as the source of truth, don't rely on push alone.
 
 ## 10. Data model quick reference
@@ -135,24 +123,23 @@ These are the shapes you'll actually consume (see `/api-docs.json` for exhaustiv
 | Entity | Key fields |
 |---|---|
 | Employee | `_id`, `employeeId` (e.g. `MIR-0003`), `firstName`, `lastName`, `email`, `role`, `department`, `designation`, `employmentStatus`, `salaryStructure[]` |
-| Attendance | `employee`, `date`, `checkIn { at, latitude, longitude, selfieUrl, distanceMeters, withinRadius, workplaceName }`, `checkOut { ... same shape }`, `isLate`, `workingHours`, `corrections[]` |
+| Attendance | `employee`, `date`, `checkIn { at, latitude, longitude, distanceMeters, withinRadius, workplaceName }`, `checkOut { ... same shape }`, `isLate`, `workingHours`, `corrections[]` |
 | LeaveType | `name`, `isPaid`, `isActive` |
 | LeaveRequest | `employee`, `leaveType`, `startDate`, `endDate`, `startSession`, `endSession`, `days`, `reason`, `status`, `reviewNote` |
 | Payslip | `employee`, `month`, `year`, `earnings[]`, `grossEarnings`, `deductions[]`, `lopDays`, `lopAmount`, `totalDeductions`, `netPay`, `status` (`draft`/`published`) |
-| FaceEnrollment | `employee`, `status` (`pending`/`approved`/`rejected`), `submittedAt`, `reviewedAt`, `reviewNote` (no `capture` field in your responses — write-only) |
 | Notification (computed, not stored) | `key`, `title`, `description`, `href`, `category` (`leave`/`occasion`), `date`, `read` |
 
 ## 11. Environment / networking notes
 
 - The backend uses a **single** `CORS_ORIGIN` value (one origin, not a list). This matters only if your app is a web/PWA client calling the API directly from a browser — a native mobile app isn't subject to CORS at all, so this is a non-issue for a true native/Expo/React Native app. If you *are* building a web client, coordinate with the backend team on `CORS_ORIGIN` before you start hitting a shared environment.
-- All requests must be HTTPS once deployed (the admin web app's camera/geolocation features require it too, so the deployed backend will be HTTPS by default via its host).
-- Request bodies are JSON, capped at 2MB total (the selfie is the only thing close to that limit — stay well under).
+- All requests must be HTTPS once deployed (the admin web app's geolocation features require it too, so the deployed backend will be HTTPS by default via its host).
+- Request bodies are JSON, capped at 2MB total.
 
 ## 12. What is explicitly out of scope / not built yet
 
 So you don't spend time investigating things that don't exist:
 
-- **Face verification is wired up but not yet operational** — see §5. The endpoints exist; the external verifier they call isn't deployed/configured, so check-in/check-out may 503 for anyone with an approved enrollment until that's resolved.
+- There is no face recognition or camera capture anywhere in this system anymore — attendance is a plain GPS geofence swipe.
 - `GET /api/shifts/schedule` is one global shift for everyone (start/end/break), not per-employee — there's no separate "my shift" endpoint because there's only ever one shift to show. Call that endpoint directly; it's open to any authenticated employee.
 - No multi-workplace *selection* in your UI — there's one workplace right now, matched automatically by nearest distance (the backend does support multiple workplaces internally, but only one is configured today).
 - No shift rotation/weekly-off assignment per employee.
