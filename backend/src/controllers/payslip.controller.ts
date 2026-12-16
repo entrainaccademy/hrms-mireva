@@ -122,11 +122,8 @@ export async function listPayslips(req: Request, res: Response) {
 export async function getPayslip(req: Request, res: Response) {
   const payslip = await Payslip.findById(req.params.id).populate({
     path: "employee",
-    select: "firstName lastName employeeId email designation department bankDetails",
-    populate: [
-      { path: "designation", select: "title" },
-      { path: "department", select: "name" },
-    ],
+    select: "firstName lastName employeeId email designation bankDetails",
+    populate: [{ path: "designation", select: "title" }],
   });
   if (!payslip) {
     res.status(404).json({ message: "Payslip not found" });
@@ -148,18 +145,15 @@ export async function getPayslip(req: Request, res: Response) {
 export async function getPayslipPdf(req: Request, res: Response) {
   const payslip = await Payslip.findById(req.params.id).populate({
     path: "employee",
-    select: "firstName lastName employeeId designation department",
-    populate: [
-      { path: "designation", select: "title" },
-      { path: "department", select: "name" },
-    ],
+    select: "firstName lastName employeeId designation",
+    populate: [{ path: "designation", select: "title" }],
   });
   if (!payslip) {
     res.status(404).json({ message: "Payslip not found" });
     return;
   }
   const admin = isPayrollAdmin(req.auth?.permissions);
-  const employee = payslip.employee as unknown as { _id: { toString(): string }; firstName: string; lastName: string; employeeId: string; designation?: { title?: string } | null; department?: { name?: string } | null };
+  const employee = payslip.employee as unknown as { _id: { toString(): string }; firstName: string; lastName: string; employeeId: string; designation?: { title?: string } | null };
   const ownsIt = employee._id.toString() === req.auth!.employeeId;
   if (!admin && !ownsIt) {
     res.status(403).json({ message: "Insufficient permissions" });
@@ -182,7 +176,6 @@ export async function getPayslipPdf(req: Request, res: Response) {
   doc.fillColor("#000").fontSize(11);
   doc.text(`Employee: ${employee.firstName} ${employee.lastName} (${employee.employeeId})`);
   if (employee.designation?.title) doc.text(`Designation: ${employee.designation.title}`);
-  if (employee.department?.name) doc.text(`Department: ${employee.department.name}`);
   doc.text(`Status: ${payslip.status}`);
   doc.moveDown(1);
 

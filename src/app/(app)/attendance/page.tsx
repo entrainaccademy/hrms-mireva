@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
 import { useApi } from "@/lib/use-api";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { Attendance, Department, Workplace } from "@/lib/types";
+import type { Attendance, Designation, Workplace } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +32,7 @@ export default function AttendancePage() {
   const [correcting, setCorrecting] = useState(false);
   const [date, setDate] = useState("");
   const [status, setStatus] = useState<"all" | "late" | "not-checked-out">("all");
-  const [department, setDepartment] = useState("");
+  const [designationFilter, setDesignationFilter] = useState("");
 
   useEffect(() => {
     startTransition(() => setDate(todayStr()));
@@ -42,13 +42,13 @@ export default function AttendancePage() {
   params.set("from", date);
   params.set("to", date);
   if (status !== "all") params.set("status", status);
-  if (department) params.set("department", department);
+  if (designationFilter) params.set("designation", designationFilter);
   const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>(admin && section === "daily" && date ? `/attendance?${params}` : null);
-  const { data: departmentsData } = useApi<{ departments: Department[] }>(admin && section === "daily" ? "/departments" : null);
+  const { data: designationsData } = useApi<{ designations: Designation[] }>(admin && section === "daily" ? "/designations" : null);
   const { data: workplacesData, loading: workplacesLoading, error: workplacesError, reload: reloadWorkplaces } = useApi<{ workplaces: Workplace[] }>(admin && section === "location" ? "/attendance/workplaces" : null);
   const records = data?.attendance ?? [];
   const workplaces = workplacesData?.workplaces ?? [];
-  const departments = departmentsData?.departments ?? [];
+  const designations = designationsData?.designations ?? [];
   const failure = (err: unknown, fallback: string) => toast.error(err instanceof ApiError ? err.message : fallback);
 
   async function submitCorrection() {
@@ -90,10 +90,10 @@ export default function AttendancePage() {
         {section === "daily" && <div role="tabpanel" className="overflow-hidden rounded-xl border bg-card shadow-sm">
           <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
             <div className="flex flex-col gap-1"><Label htmlFor="attDate" className="text-xs">Date</Label><Input id="attDate" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-9 w-40" /></div>
-            <div className="flex flex-col gap-1"><Label htmlFor="attDept" className="text-xs">Department</Label>
-              <select id="attDept" value={department} onChange={(e) => setDepartment(e.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-sm">
-                <option value="">All departments</option>
-                {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
+            <div className="flex flex-col gap-1"><Label htmlFor="attDesignation" className="text-xs">Designation</Label>
+              <select id="attDesignation" value={designationFilter} onChange={(e) => setDesignationFilter(e.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-sm">
+                <option value="">All designations</option>
+                {designations.map((d) => <option key={d._id} value={d._id}>{d.title}</option>)}
               </select>
             </div>
             <div className="flex flex-col gap-1"><Label className="text-xs">Status</Label>

@@ -31,7 +31,7 @@ function HeaderBreadcrumb() {
   const pageLabel: Record<string, string> = {
     "/dashboard": "Dashboard",
     "/employees": "Employees",
-    "/departments": "Departments",
+    "/designations": "Designations",
     "/attendance": "Attendance",
     "/shifts": "Shifts",
     "/leave": "Leave",

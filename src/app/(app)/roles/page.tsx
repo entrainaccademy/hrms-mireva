@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 type AccessRole = { _id: string; name: string; permissions: Permission[] };
 const permissionGroups: { name: string; options: { id: Permission; label: string }[] }[] = [
   { name: "General", options: [{ id: "VIEW_DASHBOARD", label: "View dashboard" }, { id: "VIEW_EMPLOYEES", label: "View employees" }] },
-  { name: "Employees", options: [{ id: "MANAGE_EMPLOYEES", label: "Add and edit employees" }, { id: "MANAGE_DEPARTMENTS", label: "Manage departments and designations" }, { id: "MANAGE_ROLES", label: "Manage roles and permissions" }] },
+  { name: "Employees", options: [{ id: "MANAGE_EMPLOYEES", label: "Add and edit employees" }, { id: "MANAGE_DESIGNATIONS", label: "Manage designations" }, { id: "MANAGE_ROLES", label: "Manage roles and permissions" }] },
   { name: "Daily operations", options: [{ id: "MANAGE_ATTENDANCE", label: "Manage attendance" }, { id: "MANAGE_SHIFTS", label: "Manage shifts" }, { id: "REQUEST_LEAVE", label: "Request leave" }, { id: "MANAGE_LEAVE_TYPES", label: "Manage leave types" }, { id: "APPROVE_LEAVE", label: "Approve or reject leave" }] },
   { name: "Payroll", options: [{ id: "MANAGE_PAYROLL", label: "Manage payroll components" }, { id: "MANAGE_PAYSLIPS", label: "Generate and manage payslips" }] },
 ];

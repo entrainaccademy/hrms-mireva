@@ -8,7 +8,7 @@ import { ArrowLeft, Eye, EyeOff, Loader2, Plus, Trash2, UserX } from "lucide-rea
 import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { Department, Designation, Employee, PreviousExperience, SalaryComponent } from "@/lib/types";
+import type { Designation, Employee, PreviousExperience, SalaryComponent } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -43,7 +43,6 @@ const detailSections = [
   { id: "address", label: "Address" },
   { id: "experience", label: "Previous experience" },
   { id: "password", label: "Login password" },
-  { id: "access", label: "Access role" },
   { id: "bank", label: "Bank details" },
   { id: "emergency", label: "Emergency contact" },
   { id: "salary", label: "Salary structure" },
@@ -56,7 +55,6 @@ export function EmployeeDetail({ id }: { id: string }) {
   const router = useRouter();
   const { employee: currentEmployee } = useAuth();
   const { data, loading, reload } = useApi<{ employee: Employee }>(`/employees/${id}`);
-  const { data: departmentsData } = useApi<{ departments: Department[] }>("/departments");
   const { data: designationsData } = useApi<{ designations: Designation[] }>("/designations");
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
@@ -105,7 +103,6 @@ export function EmployeeDetail({ id }: { id: string }) {
 
   const employee = data.employee;
   const canManage = !!currentEmployee?.permissions?.includes("MANAGE_EMPLOYEES");
-  const canAssignRole = !!currentEmployee?.permissions?.includes("MANAGE_ROLES") && currentEmployee.id !== employee._id;
 
   return (
     <div className="flex flex-col gap-6">
@@ -139,7 +136,7 @@ export function EmployeeDetail({ id }: { id: string }) {
         <aside className="border-b bg-muted/50 p-5 lg:border-r lg:border-b-0">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Employee details</p>
           <nav aria-label="Employee sections" className="flex flex-wrap gap-2 lg:flex-col">
-            {detailSections.filter((section) => section.id === "password" ? canManage : section.id === "access" ? canAssignRole : true).map((section) => (
+            {detailSections.filter((section) => section.id === "password" ? canManage : true).map((section) => (
               <button key={section.id} type="button" aria-current={activeSection === section.id ? "page" : undefined} onClick={() => setActiveSection(section.id)} className={`rounded-lg px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground ${activeSection === section.id ? "bg-accent font-medium text-primary" : "text-muted-foreground"}`}>
                 {section.label}
               </button>
@@ -152,7 +149,6 @@ export function EmployeeDetail({ id }: { id: string }) {
           <div hidden={activeSection !== "profile"}>
           <ProfileForm
             employee={employee}
-            departments={departmentsData?.departments ?? []}
             designations={designationsData?.designations ?? []}
             onSaved={reload}
           />
@@ -203,7 +199,6 @@ export function EmployeeDetail({ id }: { id: string }) {
           </Card>
           </div>
           </fieldset>
-          {canAssignRole && <div hidden={activeSection !== "access"}><AccessRoleForm employee={employee} onSaved={reload} /></div>}
         </div>
       </div>
 
@@ -302,53 +297,12 @@ function PasswordForm({ employee }: { employee: Employee }) {
   </form></CardContent></Card>;
 }
 
-function AccessRoleForm({ employee, onSaved }: { employee: Employee; onSaved: () => void }) {
-  const { data: rolesData } = useApi<{ roles: { _id: string; name: string }[] }>("/roles");
-  const currentRole = typeof employee.accessRole === "string" ? employee.accessRole : employee.accessRole?._id ?? employee.role;
-  const [role, setRole] = useState(currentRole);
-  const [submitting, setSubmitting] = useState(false);
-  const systemRoles = [
-    { id: "super_admin", name: "Super Admin" },
-    { id: "hr_admin", name: "HR Admin" },
-    { id: "manager", name: "Manager" },
-    { id: "accountant", name: "Accountant" },
-  ];
-  const customRole = rolesData?.roles.find((item) => item._id === role);
-  const selectedName = customRole?.name ?? systemRoles.find((item) => item.id === role)?.name ?? "Select role";
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (role === currentRole) return;
-    const isCustom = !!rolesData?.roles.some((item) => item._id === role);
-    setSubmitting(true);
-    try {
-      await apiFetch(isCustom ? `/employees/${employee._id}/access-role` : `/employees/${employee._id}/role`, {
-        method: "PATCH",
-        body: JSON.stringify(isCustom ? { accessRole: role } : { role }),
-      });
-      toast.success("Access role updated");
-      onSaved();
-    } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Failed to update access role");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return <Card><CardContent className="pt-6"><form onSubmit={handleSubmit} className="flex max-w-md flex-col gap-5">
-    <div className="space-y-2"><Label>Employee role</Label><Select value={role} onValueChange={(value) => value && setRole(value)}><SelectTrigger><span>{selectedName}</span></SelectTrigger><SelectContent>{systemRoles.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}{rolesData?.roles.map((item) => <SelectItem key={item._id} value={item._id}>{item.name}</SelectItem>)}</SelectContent></Select></div>
-    <Button type="submit" disabled={submitting || role === currentRole} className="self-start">{submitting && <Loader2 className="size-4 animate-spin" />} Save role</Button>
-  </form></CardContent></Card>;
-}
-
 function ProfileForm({
   employee,
-  departments,
   designations,
   onSaved,
 }: {
   employee: Employee;
-  departments: Department[];
   designations: Designation[];
   onSaved: () => void;
 }) {
@@ -358,15 +312,10 @@ function ProfileForm({
     email: employee.email,
     phone: employee.phone ?? "",
     joiningDate: employee.joiningDate.slice(0, 10),
-    department: typeof employee.department === "object" ? employee.department?._id ?? "" : employee.department ?? "",
     designation: typeof employee.designation === "object" ? employee.designation?._id ?? "" : employee.designation ?? "",
     employmentStatus: employee.employmentStatus,
   });
   const [submitting, setSubmitting] = useState(false);
-
-  const filteredDesignations = designations.filter(
-    (d) => (typeof d.department === "object" ? d.department._id : d.department) === form.department,
-  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -376,7 +325,6 @@ function ProfileForm({
         method: "PATCH",
         body: JSON.stringify({
           ...form,
-          department: form.department || undefined,
           designation: form.designation || undefined,
         }),
       });
@@ -444,34 +392,15 @@ function ProfileForm({
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Department">
-              <Select
-                value={form.department}
-                onValueChange={(v) =>
-                  setForm((f) => ({ ...f, department: !v || v === "none" ? "" : v, designation: "" }))
-                }
-              >
-                <SelectTrigger><span className="truncate">{departments.find((d) => d._id === form.department)?.name ?? "Unassigned"}</span></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Unassigned</SelectItem>
-                  {departments.map((d) => (
-                    <SelectItem key={d._id} value={d._id}>
-                      {d.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
             <Field label="Designation">
               <Select
                 value={form.designation}
                 onValueChange={(v) => setForm((f) => ({ ...f, designation: !v || v === "none" ? "" : v }))}
-                disabled={!form.department}
               >
-                <SelectTrigger><span className="truncate">{filteredDesignations.find((d) => d._id === form.designation)?.title ?? "Unassigned"}</span></SelectTrigger>
+                <SelectTrigger><span className="truncate">{designations.find((d) => d._id === form.designation)?.title ?? "Unassigned"}</span></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Unassigned</SelectItem>
-                  {filteredDesignations.map((d) => (
+                  {designations.map((d) => (
                     <SelectItem key={d._id} value={d._id}>
                       {d.title}
                     </SelectItem>
@@ -716,7 +645,7 @@ function SalaryStructureForm({ employee, onSaved }: { employee: Employee; onSave
       <CardContent className="pt-6">
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <div>
-            <p className="mb-3 text-sm font-semibold">Earnings</p>
+            <p className="mb-3 border-b pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Earnings</p>
             <div className="grid grid-cols-2 gap-4">
               {earningComponents.map((component) => (
                 <Field key={component._id} label={component.name}>
@@ -732,7 +661,7 @@ function SalaryStructureForm({ employee, onSaved }: { employee: Employee; onSave
           </div>
           {deductionComponents.length > 0 && (
             <div>
-              <p className="mb-3 text-sm font-semibold">Deductions</p>
+              <p className="mb-3 border-b pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Deductions</p>
               <div className="grid grid-cols-2 gap-4">
                 {deductionComponents.map((component) => (
                   <Field key={component._id} label={component.name}>

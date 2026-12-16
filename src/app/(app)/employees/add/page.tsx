@@ -8,7 +8,7 @@ import { ArrowLeft, Camera, Eye, EyeOff, Loader2, Plus, Trash2, UserRound } from
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
-import type { Department, Designation, Employee, PreviousExperience, SalaryComponent } from "@/lib/types";
+import type { Designation, Employee, PreviousExperience, SalaryComponent } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,7 +29,6 @@ const initialForm = {
   photoUrl: "",
   salary: "",
   joiningDate: "",
-  department: "",
   designation: "",
   password: "",
 };
@@ -50,7 +49,6 @@ export default function AddEmployeePage() {
   const [submitting, setSubmitting] = useState(false);
   const [activeSection, setActiveSection] = useState<SectionId>("basic");
   const [previousExperience, setPreviousExperience] = useState<PreviousExperience[]>([]);
-  const { data: departmentsData } = useApi<{ departments: Department[] }>("/departments");
   const { data: designationsData } = useApi<{ designations: Designation[] }>("/designations");
   const { data: salaryComponentsData } = useApi<{ salaryComponents: SalaryComponent[] }>("/payroll/components");
   const basicPayComponent = salaryComponentsData?.salaryComponents.find((item) => item.category === "earning" && item.name === "Basic Pay");
@@ -73,9 +71,7 @@ export default function AddEmployeePage() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
-  const designations = (designationsData?.designations ?? []).filter((item) =>
-    (typeof item.department === "object" ? item.department._id : item.department) === form.department,
-  );
+  const designations = designationsData?.designations ?? [];
 
   function validateSection(section: SectionId) {
     const fieldIds = section === "basic" ? ["firstName", "email", "phone", "aadhaarNumber", "panNumber", "salary", "password"] : section === "address" ? ["pincode"] : section === "employment" ? ["joiningDate"] : previousExperience.flatMap((_, index) => [`experience-company-${index}`, `experience-title-${index}`, `experience-start-${index}`, `experience-end-${index}`]);
@@ -102,7 +98,7 @@ export default function AddEmployeePage() {
     }
     setSubmitting(true);
     try {
-      const { employee } = await apiFetch<{ employee: Employee }>("/employees", {
+      await apiFetch<{ employee: Employee }>("/employees", {
         method: "POST",
         body: JSON.stringify({
           ...form,
@@ -114,7 +110,6 @@ export default function AddEmployeePage() {
           pincode: form.pincode || undefined,
           previousExperience: previousExperience.map((item) => ({ ...item, startDate: item.startDate || undefined, endDate: item.endDate || undefined, description: item.description || undefined })),
           dateOfBirth: form.dateOfBirth || undefined,
-          department: form.department || undefined,
           designation: form.designation || undefined,
           password: form.password || undefined,
           aadhaarNumber: form.aadhaarNumber || undefined,
@@ -123,7 +118,7 @@ export default function AddEmployeePage() {
         }),
       });
       toast.success("Employee added");
-      router.push(`/employees/${employee._id}`);
+      router.push("/employees");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to add employee");
     } finally {
@@ -180,8 +175,8 @@ export default function AddEmployeePage() {
                 <div className="flex flex-col gap-2"><Label htmlFor="dateOfBirth">Date of birth</Label><Input id="dateOfBirth" type="date" value={form.dateOfBirth} onChange={(event) => update("dateOfBirth", event.target.value)} /></div>
                 <div className="flex flex-col gap-2"><Label htmlFor="aadhaarNumber">Aadhaar number</Label><Input id="aadhaarNumber" inputMode="numeric" maxLength={12} pattern="[0-9]{12}" title="Enter 12 digits" value={form.aadhaarNumber} onChange={(event) => update("aadhaarNumber", event.target.value)} /></div>
                 <div className="flex flex-col gap-2"><Label htmlFor="panNumber">PAN card (optional)</Label><Input id="panNumber" maxLength={10} pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" title="Enter a valid PAN number" value={form.panNumber} onChange={(event) => update("panNumber", event.target.value)} /></div>
-                <div className="flex flex-col gap-2 sm:col-start-1"><Label htmlFor="salary">Monthly basic salary</Label><Input id="salary" type="number" min={0} step="0.01" value={form.salary} onChange={(event) => update("salary", event.target.value)} /></div>
-                <div className="flex max-w-md flex-col gap-2 sm:col-span-2">
+                <div className="flex flex-col gap-2"><Label htmlFor="salary">Monthly basic salary</Label><Input id="salary" type="number" min={0} step="0.01" value={form.salary} onChange={(event) => update("salary", event.target.value)} /></div>
+                <div className="flex max-w-md flex-col gap-2">
                   <Label htmlFor="password">Login password *</Label>
                   <div className="relative">
                     <Input id="password" type={showPassword ? "text" : "password"} required minLength={8} autoComplete="new-password" className="pr-12" value={form.password} onChange={(event) => update("password", event.target.value)} />
@@ -208,20 +203,12 @@ export default function AddEmployeePage() {
               <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
                 <div className="flex flex-col gap-2"><Label htmlFor="joiningDate">Joining date</Label><Input id="joiningDate" type="date" required value={form.joiningDate} onChange={(event) => update("joiningDate", event.target.value)} /></div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="department">Department (optional)</Label>
-                  <Select value={form.department || "none"} onValueChange={(value) => { setForm((current) => ({ ...current, department: !value || value === "none" ? "" : value, designation: "" })); }}>
-                    <SelectTrigger id="department"><span className="truncate">{(departmentsData?.departments ?? []).find((item) => item._id === form.department)?.name ?? "Unassigned"}</span></SelectTrigger>
-                    <SelectContent><SelectItem value="none">Unassigned</SelectItem>{(departmentsData?.departments ?? []).map((item) => <SelectItem key={item._id} value={item._id}>{item.name}</SelectItem>)}</SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">Groups employees for organization and reporting.</p>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="designation">Job title (designation)</Label>
-                  <Select value={form.designation || "none"} onValueChange={(value) => update("designation", !value || value === "none" ? "" : value)} disabled={!form.department}>
+                  <Label htmlFor="designation">Designation</Label>
+                  <Select value={form.designation || "none"} onValueChange={(value) => update("designation", !value || value === "none" ? "" : value)}>
                     <SelectTrigger id="designation"><span className="truncate">{designations.find((item) => item._id === form.designation)?.title ?? "Unassigned"}</span></SelectTrigger>
                     <SelectContent><SelectItem value="none">Unassigned</SelectItem>{designations.map((item) => <SelectItem key={item._id} value={item._id}>{item.title}</SelectItem>)}</SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">Select a department to choose a job title.</p>
+                  <p className="text-xs text-muted-foreground">The employee's role, e.g. Manager, HR, Barista, Staff, Server.</p>
                 </div>
               </div>
             </section>

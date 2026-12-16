@@ -123,7 +123,7 @@ export async function getMyAttendance(req: Request, res: Response) {
 }
 
 export async function listAttendance(req: Request, res: Response) {
-  const { employee, department, status, from, to } = req.query as Record<string, string>;
+  const { employee, designation, status, from, to } = req.query as Record<string, string>;
   const filter: Record<string, unknown> = {};
   if (employee) filter.employee = employee;
   if (from || to) {
@@ -137,13 +137,13 @@ export async function listAttendance(req: Request, res: Response) {
   if (status === "not-checked-out") filter.checkOut = { $exists: false };
 
   let employeeIds: string[] | undefined;
-  if (department) {
-    employeeIds = (await Employee.find({ department }).distinct("_id")).map(String);
+  if (designation) {
+    employeeIds = (await Employee.find({ designation }).distinct("_id")).map(String);
     filter.employee = employee ?? { $in: employeeIds };
   }
 
   const attendance = await Attendance.find(filter)
-    .populate({ path: "employee", select: "firstName lastName employeeId department designation", populate: [{ path: "department", select: "name" }, { path: "designation", select: "title" }] })
+    .populate({ path: "employee", select: "firstName lastName employeeId designation", populate: [{ path: "designation", select: "title" }] })
     .sort({ date: -1, "checkIn.at": -1 });
 
   res.json({ attendance });

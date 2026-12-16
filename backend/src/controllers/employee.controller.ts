@@ -6,13 +6,12 @@ import { ROLES } from "../types/roles";
 import { AccessRole } from "../models/access-role.model";
 
 export async function listEmployees(req: Request, res: Response) {
-  const { search, department, designation, employmentStatus, role, accessRole, page = "1", limit = "20" } = req.query as Record<
+  const { search, designation, employmentStatus, role, accessRole, page = "1", limit = "20" } = req.query as Record<
     string,
     string
   >;
 
   const filter: Record<string, unknown> = {};
-  if (department) filter.department = department;
   if (designation) filter.designation = designation;
   if (employmentStatus) filter.employmentStatus = employmentStatus;
   if (role) {
@@ -39,7 +38,6 @@ export async function listEmployees(req: Request, res: Response) {
   const [employees, total] = await Promise.all([
     Employee.find(filter)
       .select("-photoUrl")
-      .populate("department", "name")
       .populate("designation", "title")
       .sort({ createdAt: -1 })
       .skip((pageNum - 1) * limitNum)
@@ -68,7 +66,6 @@ export async function createEmployee(req: Request, res: Response) {
 
 export async function getEmployee(req: Request, res: Response) {
   const employee = await Employee.findById(req.params.id)
-    .populate("department", "name")
     .populate("designation", "title")
     .populate("reportingManager", "firstName lastName employeeId");
   if (!employee) {

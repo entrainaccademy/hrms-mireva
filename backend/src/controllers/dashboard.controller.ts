@@ -1,21 +1,21 @@
 import type { Request, Response } from "express";
 import { Employee } from "../models/employee.model";
-import { Department } from "../models/department.model";
+import { Designation } from "../models/designation.model";
 import { LeaveRequest } from "../models/leave-request.model";
 
 export async function getDashboardSummary(_req: Request, res: Response) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).map((part) => [part.type, part.value]));
   const dayStart = new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00.000Z`);
-  const [total, active, inactive, byDepartment, pendingLeaveRequests, onLeaveToday, employees] = await Promise.all([
+  const [total, active, inactive, byDesignation, pendingLeaveRequests, onLeaveToday, employees] = await Promise.all([
     Employee.countDocuments({}),
     Employee.countDocuments({ employmentStatus: "active" }),
     Employee.countDocuments({ employmentStatus: { $ne: "active" } }),
     Employee.aggregate([
-      { $match: { department: { $ne: null } } },
-      { $group: { _id: "$department", count: { $sum: 1 } } },
-      { $lookup: { from: "departments", localField: "_id", foreignField: "_id", as: "department" } },
-      { $unwind: "$department" },
-      { $project: { _id: 0, department: "$department.name", count: 1 } },
+      { $match: { designation: { $ne: null } } },
+      { $group: { _id: "$designation", count: { $sum: 1 } } },
+      { $lookup: { from: "designations", localField: "_id", foreignField: "_id", as: "designation" } },
+      { $unwind: "$designation" },
+      { $project: { _id: 0, designation: "$designation.title", count: 1 } },
       { $sort: { count: -1 } },
     ]),
     LeaveRequest.countDocuments({ status: "pending" }),
@@ -23,7 +23,7 @@ export async function getDashboardSummary(_req: Request, res: Response) {
     Employee.find().select("firstName lastName dateOfBirth joiningDate employmentStatus").lean(),
   ]);
 
-  const departmentCount = await Department.countDocuments({ isActive: true });
+  const designationCount = await Designation.countDocuments({ isActive: true });
   const windowEnd = new Date(dayStart);
   windowEnd.setUTCDate(windowEnd.getUTCDate() + 30);
 
@@ -54,8 +54,8 @@ export async function getDashboardSummary(_req: Request, res: Response) {
     totalEmployees: total,
     activeEmployees: active,
     inactiveEmployees: inactive,
-    departmentCount,
-    employeesByDepartment: byDepartment,
+    designationCount,
+    employeesByDesignation: byDesignation,
     pendingLeaveRequests,
     onLeaveToday,
     upcomingBirthdayCount: birthdays.length,

@@ -37,7 +37,6 @@ export const createEmployeeSchema = z.object({
   phone: z.string().trim().min(1),
   password: z.string().min(8),
   role: z.enum(ROLES).default("manager"),
-  department: objectId.optional(),
   designation: objectId.optional(),
   reportingManager: objectId.optional(),
   joiningDate: z.coerce.date(),

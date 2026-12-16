@@ -66,7 +66,6 @@ export async function logout(req: Request, res: Response) {
 
 export async function me(req: Request, res: Response) {
   const employee = await Employee.findById(req.auth!.employeeId)
-    .populate("department", "name")
     .populate("designation", "title");
   if (!employee) {
     res.status(404).json({ message: "Employee not found" });

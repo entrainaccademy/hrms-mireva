@@ -13,7 +13,6 @@ export const openapiDocument = {
   tags: [
     { name: "Auth" },
     { name: "Employees" },
-    { name: "Departments" },
     { name: "Designations" },
     { name: "Leave" },
     { name: "Payroll" },
@@ -81,7 +80,6 @@ export const openapiDocument = {
           phone: { type: "string" },
           photoUrl: { type: "string", nullable: true },
           role: { type: "string", enum: ["super_admin", "hr_admin", "manager", "accountant"] },
-          department: { oneOf: [objectIdSchema, { type: "object" }], nullable: true },
           designation: { oneOf: [objectIdSchema, { type: "object" }], nullable: true },
           reportingManager: { oneOf: [objectIdSchema, { type: "object" }], nullable: true },
           joiningDate: { type: "string", format: "date-time" },
@@ -116,21 +114,11 @@ export const openapiDocument = {
           },
         },
       },
-      Department: {
-        type: "object",
-        properties: {
-          _id: objectIdSchema,
-          name: { type: "string" },
-          description: { type: "string" },
-          isActive: { type: "boolean" },
-        },
-      },
       Designation: {
         type: "object",
         properties: {
           _id: objectIdSchema,
           title: { type: "string" },
-          department: { oneOf: [objectIdSchema, { type: "object" }] },
           isActive: { type: "boolean" },
         },
       },
@@ -379,7 +367,6 @@ export const openapiDocument = {
         summary: "List employees (paginated, searchable)",
         parameters: [
           { name: "search", in: "query", schema: { type: "string" } },
-          { name: "department", in: "query", schema: { type: "string" } },
           { name: "designation", in: "query", schema: { type: "string" } },
           { name: "employmentStatus", in: "query", schema: { type: "string" } },
           { name: "page", in: "query", schema: { type: "integer", default: 1 } },
@@ -430,22 +417,9 @@ export const openapiDocument = {
         responses: { "200": { description: "Deleted" }, "403": { $ref: "#/components/responses/Forbidden" } },
       },
     },
-    "/departments": {
-      get: { tags: ["Departments"], summary: "List departments", responses: { "200": { description: "Department list", content: { "application/json": { schema: { type: "object", properties: { departments: { type: "array", items: { $ref: "#/components/schemas/Department" } } } } } } } } },
-      post: { tags: ["Departments"], summary: "Create a department (super_admin, hr_admin)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["name"], properties: { name: { type: "string" }, description: { type: "string" } } } } } }, responses: { "201": { description: "Created" }, "403": { $ref: "#/components/responses/Forbidden" } } },
-    },
-    "/departments/{id}": {
-      parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }],
-      get: { tags: ["Departments"], summary: "Get one department", responses: { "200": { description: "Department" }, "404": { $ref: "#/components/responses/NotFound" } } },
-      patch: { tags: ["Departments"], summary: "Update a department (super_admin, hr_admin)", responses: { "200": { description: "Updated" }, "403": { $ref: "#/components/responses/Forbidden" } } },
-      delete: { tags: ["Departments"], summary: "Deactivate a department (super_admin, hr_admin)", responses: { "200": { description: "Deactivated" }, "403": { $ref: "#/components/responses/Forbidden" } } },
-    },
-    "/departments/{id}/permanent": {
-      delete: { tags: ["Departments"], summary: "Permanently delete a department (super_admin, hr_admin)", parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }], responses: { "200": { description: "Deleted" } } },
-    },
     "/designations": {
       get: { tags: ["Designations"], summary: "List designations", responses: { "200": { description: "Designation list", content: { "application/json": { schema: { type: "object", properties: { designations: { type: "array", items: { $ref: "#/components/schemas/Designation" } } } } } } } } },
-      post: { tags: ["Designations"], summary: "Create a designation (super_admin, hr_admin)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["title", "department"], properties: { title: { type: "string" }, department: objectIdSchema } } } } }, responses: { "201": { description: "Created" }, "403": { $ref: "#/components/responses/Forbidden" } } },
+      post: { tags: ["Designations"], summary: "Create a designation (super_admin, hr_admin)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["title"], properties: { title: { type: "string" } } } } } }, responses: { "201": { description: "Created" }, "403": { $ref: "#/components/responses/Forbidden" } } },
     },
     "/designations/{id}": {
       parameters: [{ name: "id", in: "path", required: true, schema: objectIdSchema }],
@@ -672,7 +646,7 @@ export const openapiDocument = {
         summary: "List attendance records across employees (super_admin, hr_admin)",
         parameters: [
           { name: "employee", in: "query", schema: objectIdSchema },
-          { name: "department", in: "query", schema: objectIdSchema },
+          { name: "designation", in: "query", schema: objectIdSchema },
           { name: "status", in: "query", schema: { type: "string", enum: ["late", "not-checked-out"] } },
           { name: "from", in: "query", schema: { type: "string", example: "2026-01-01" } },
           { name: "to", in: "query", schema: { type: "string", example: "2026-01-31" } },

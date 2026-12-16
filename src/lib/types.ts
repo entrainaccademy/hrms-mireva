@@ -1,19 +1,11 @@
 export type Role = "super_admin" | "hr_admin" | "manager" | "accountant";
-export type Permission = "VIEW_DASHBOARD" | "VIEW_EMPLOYEES" | "MANAGE_EMPLOYEES" | "MANAGE_DEPARTMENTS" | "MANAGE_ATTENDANCE" | "MANAGE_SHIFTS" | "REQUEST_LEAVE" | "MANAGE_LEAVE_TYPES" | "APPROVE_LEAVE" | "MANAGE_PAYROLL" | "MANAGE_PAYSLIPS" | "MANAGE_ROLES";
+export type Permission = "VIEW_DASHBOARD" | "VIEW_EMPLOYEES" | "MANAGE_EMPLOYEES" | "MANAGE_DESIGNATIONS" | "MANAGE_ATTENDANCE" | "MANAGE_SHIFTS" | "REQUEST_LEAVE" | "MANAGE_LEAVE_TYPES" | "APPROVE_LEAVE" | "MANAGE_PAYROLL" | "MANAGE_PAYSLIPS" | "MANAGE_ROLES";
 
 export type EmploymentStatus = "active" | "inactive" | "terminated" | "resigned";
-
-export interface Department {
-  _id: string;
-  name: string;
-  description?: string;
-  isActive: boolean;
-}
 
 export interface Designation {
   _id: string;
   title: string;
-  department: Department | string;
   isActive: boolean;
 }
 
@@ -68,7 +60,6 @@ export interface Employee {
   photoUrl?: string;
   role: Role;
   accessRole?: { _id: string; name: string } | string | null;
-  department?: Department | string;
   designation?: Designation | string;
   reportingManager?: { _id: string; firstName: string; lastName: string; employeeId: string } | string;
   joiningDate: string;
@@ -110,7 +101,7 @@ export type PayslipStatus = "draft" | "published";
 
 export interface Payslip {
   _id: string;
-  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "email" | "designation" | "department" | "bankDetails">;
+  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "email" | "designation" | "bankDetails">;
   month: number;
   year: number;
   earnings: { name: string; amount: number }[];
@@ -174,7 +165,7 @@ export interface AttendanceCorrection {
 
 export interface Attendance {
   _id: string;
-  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "department" | "designation">;
+  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "designation">;
   date: string;
   checkIn?: AttendancePunch;
   checkOut?: AttendancePunch;

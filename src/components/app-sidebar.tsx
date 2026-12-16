@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
-  Building2,
   CalendarCheck,
   Clock,
   CalendarDays,
@@ -14,6 +13,7 @@ import {
   FileText,
   BarChart3,
   Shield,
+  Briefcase,
   Settings,
   LogOut,
   ChevronUp,
@@ -42,7 +42,7 @@ import type { Permission } from "@/lib/types";
 const navMain: { href: string; label: string; icon: typeof LayoutDashboard; permission?: Permission }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "VIEW_DASHBOARD" },
   { href: "/employees", label: "Employees", icon: Users, permission: "VIEW_EMPLOYEES" },
-  { href: "/departments", label: "Departments", icon: Building2 },
+  { href: "/designations", label: "Designations", icon: Briefcase },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/shifts", label: "Shifts", icon: Clock },
   { href: "/leave", label: "Leave", icon: CalendarDays },

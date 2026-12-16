@@ -8,7 +8,7 @@ import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
 import { toast } from "sonner";
-import type { Department, Employee } from "@/lib/types";
+import type { Designation, Employee } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,7 +37,7 @@ export default function EmployeesPage() {
   const canManage = !!currentEmployee?.permissions?.includes("MANAGE_EMPLOYEES");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
-  const [department, setDepartment] = useState("");
+  const [designationFilter, setDesignationFilter] = useState("");
   const [page, setPage] = useState(1);
   const [employeeToDeactivate, setEmployeeToDeactivate] = useState<Employee | null>(null);
   const [deactivating, setDeactivating] = useState(false);
@@ -48,13 +48,13 @@ export default function EmployeesPage() {
     const params = new URLSearchParams();
     if (search) params.set("search", search);
     if (status !== "all") params.set("employmentStatus", status);
-    if (department) params.set("department", department);
+    if (designationFilter) params.set("designation", designationFilter);
     params.set("page", String(page));
     return `/employees?${params.toString()}`;
-  }, [search, status, department, page]);
+  }, [search, status, designationFilter, page]);
 
   const { data, loading, error, reload } = useApi<EmployeeListResponse>(path);
-  const { data: departmentsData } = useApi<{ departments: Department[] }>("/departments");
+  const { data: designationsData } = useApi<{ designations: Designation[] }>("/designations");
 
   async function handleDeactivate() {
     if (!employeeToDeactivate) return;
@@ -113,10 +113,10 @@ export default function EmployeesPage() {
           </div>
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <SlidersHorizontal className="size-4" aria-hidden="true" />
-            <span className="sr-only">Filter by department</span>
-            <select value={department} onChange={(event) => { setDepartment(event.target.value); setPage(1); }} className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-              <option value="">All departments</option>
-              {(departmentsData?.departments ?? []).map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+            <span className="sr-only">Filter by designation</span>
+            <select value={designationFilter} onChange={(event) => { setDesignationFilter(event.target.value); setPage(1); }} className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+              <option value="">All designations</option>
+              {(designationsData?.designations ?? []).map((item) => <option key={item._id} value={item._id}>{item.title}</option>)}
             </select>
           </label>
         </div>
@@ -128,7 +128,6 @@ export default function EmployeesPage() {
           <TableHeader className="bg-muted">
             <TableRow>
               <TableHead className="pl-5">Employee</TableHead>
-              <TableHead>Department</TableHead>
               <TableHead>Designation</TableHead>
               <TableHead>Joined</TableHead>
               <TableHead className="pr-5 text-right">Actions</TableHead>
@@ -138,7 +137,7 @@ export default function EmployeesPage() {
             {loading ? (
               Array.from({ length: 6 }).map((_, i) => (
                 <TableRow key={i} className="h-16">
-                  {Array.from({ length: 5 }).map((_, j) => (
+                  {Array.from({ length: 4 }).map((_, j) => (
                     <TableCell key={j}>
                       <Skeleton className="h-5 w-full max-w-32" />
                     </TableCell>
@@ -147,13 +146,13 @@ export default function EmployeesPage() {
               ))
             ) : error ? (
               <TableRow>
-                <TableCell colSpan={5} className="p-0">
+                <TableCell colSpan={4} className="p-0">
                   <EmptyState icon={Users} title="Could not load employees" description={error} action={<Button variant="outline" onClick={reload} className="mt-3">Try again</Button>} />
                 </TableCell>
               </TableRow>
             ) : !data?.employees.length ? (
               <TableRow>
-                <TableCell colSpan={5} className="p-0">
+                <TableCell colSpan={4} className="p-0">
                   <EmptyState
                     icon={Users}
                     title="No employees found"
@@ -194,9 +193,6 @@ export default function EmployeesPage() {
                         <span className="max-w-64 truncate text-xs text-muted-foreground">{employee.employeeId} · {employee.email}</span>
                       </div>
                     </div>
-                  </TableCell>
-                  <TableCell>
-                    {typeof employee.department === "object" ? employee.department?.name : "—"}
                   </TableCell>
                   <TableCell>
                     {typeof employee.designation === "object" ? employee.designation?.title : "—"}

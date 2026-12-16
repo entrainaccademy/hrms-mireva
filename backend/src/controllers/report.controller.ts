@@ -36,9 +36,9 @@ export async function getReport(req: Request, res: Response) {
   let columns: string[] = [];
   let rows: ReportRow[] = [];
   if (type === "employees") {
-    columns = ["Employee ID", "Name", "Email", "Department", "Designation", "Joined", "Status"];
-    const items = await Employee.find({ joiningDate: { $gte: start, $lte: end } }).select("employeeId firstName lastName email department designation joiningDate employmentStatus").populate("department", "name").populate("designation", "title").sort({ joiningDate: -1 }).lean();
-    rows = items.map((item) => ({ "Employee ID": item.employeeId, Name: nameOf(item), Email: item.email, Department: (item.department as unknown as { name?: string } | null)?.name ?? "Unassigned", Designation: (item.designation as unknown as { title?: string } | null)?.title ?? "Unassigned", Joined: item.joiningDate.toISOString().slice(0, 10), Status: item.employmentStatus }));
+    columns = ["Employee ID", "Name", "Email", "Designation", "Joined", "Status"];
+    const items = await Employee.find({ joiningDate: { $gte: start, $lte: end } }).select("employeeId firstName lastName email designation joiningDate employmentStatus").populate("designation", "title").sort({ joiningDate: -1 }).lean();
+    rows = items.map((item) => ({ "Employee ID": item.employeeId, Name: nameOf(item), Email: item.email, Designation: (item.designation as unknown as { title?: string } | null)?.title ?? "Unassigned", Joined: item.joiningDate.toISOString().slice(0, 10), Status: item.employmentStatus }));
   } else if (type === "attendance") {
     columns = ["Date", "Employee ID", "Employee", "Check in", "Check out", "Hours", "Late"];
     const items = await Attendance.find({ date: { $gte: start, $lte: end } }).populate("employee", "employeeId firstName lastName").sort({ date: -1 }).lean();

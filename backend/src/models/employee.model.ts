@@ -49,7 +49,6 @@ export interface EmployeeDoc {
   passwordHash?: string;
   role: Role;
   accessRole?: Types.ObjectId;
-  department?: Types.ObjectId;
   designation?: Types.ObjectId;
   reportingManager?: Types.ObjectId;
   joiningDate: Date;
@@ -126,7 +125,6 @@ const employeeSchema = new Schema<EmployeeDoc>(
     passwordHash: { type: String, select: false },
     role: { type: String, enum: ROLES, required: true, default: "manager" },
     accessRole: { type: Schema.Types.ObjectId, ref: "AccessRole" },
-    department: { type: Schema.Types.ObjectId, ref: "Department" },
     designation: { type: Schema.Types.ObjectId, ref: "Designation" },
     reportingManager: { type: Schema.Types.ObjectId, ref: "Employee" },
     joiningDate: { type: Date, required: true },

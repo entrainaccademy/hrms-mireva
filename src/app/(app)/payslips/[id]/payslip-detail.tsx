@@ -26,8 +26,6 @@ export function PayslipDetail({ id }: { id: string }) {
 
   const designation = payslip.employee.designation;
   const jobTitle = designation && typeof designation === "object" ? designation.title : undefined;
-  const department = payslip.employee.department;
-  const departmentName = department && typeof department === "object" ? department.name : undefined;
 
   return (
     <div className="flex flex-col gap-5">
@@ -49,7 +47,6 @@ export function PayslipDetail({ id }: { id: string }) {
           <div><p className="text-muted-foreground">Employee name</p><p className="font-medium">{payslip.employee.firstName} {payslip.employee.lastName}</p></div>
           <div><p className="text-muted-foreground">Employee ID</p><p className="font-medium">{payslip.employee.employeeId}</p></div>
           {jobTitle && <div><p className="text-muted-foreground">Designation</p><p className="font-medium">{jobTitle}</p></div>}
-          {departmentName && <div><p className="text-muted-foreground">Department</p><p className="font-medium">{departmentName}</p></div>}
         </div>
 
         <div className="grid grid-cols-2 gap-8 py-4">
