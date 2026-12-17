@@ -23,3 +23,23 @@ export const correctionSchema = z.object({
   value: z.coerce.date(),
   reason: z.string().trim().min(1).max(500),
 });
+
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").refine(
+  (value) => !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`)) && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value,
+  "Invalid date",
+);
+const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:mm format");
+
+export const createAttendanceRequestSchema = z.object({
+  date: dateOnly,
+  checkInTime: timeOfDay.optional(),
+  checkOutTime: timeOfDay.optional(),
+  reason: z.string().trim().min(5).max(500),
+})
+  .refine((data) => data.checkInTime ?? data.checkOutTime, { path: ["checkInTime"], message: "Provide a check-in time, a check-out time, or both" })
+  .refine((data) => !data.checkInTime || !data.checkOutTime || data.checkOutTime > data.checkInTime, { path: ["checkOutTime"], message: "Check-out time must be after check-in time" });
+
+export const decideAttendanceRequestSchema = z.object({
+  decision: z.enum(["approved", "rejected"]),
+  reviewNote: z.string().trim().max(500).optional(),
+});

@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { authenticate, authorizePermission } from "../middlewares/auth.middleware";
 import { validateBody } from "../middlewares/validate.middleware";
-import { checkIn, checkOut, correctAttendance, getMyAttendance, listAttendance } from "../controllers/attendance.controller";
+import { cancelAttendanceRequest, checkIn, checkOut, correctAttendance, createAttendanceRequest, decideAttendanceRequest, getMyAttendance, listAttendance, listAttendanceRequests } from "../controllers/attendance.controller";
 import { createWorkplace, deleteWorkplace, listWorkplaces, updateWorkplace } from "../controllers/workplace.controller";
-import { correctionSchema, createWorkplaceSchema, punchSchema, updateWorkplaceSchema } from "../validators/attendance.validator";
+import { correctionSchema, createAttendanceRequestSchema, createWorkplaceSchema, decideAttendanceRequestSchema, punchSchema, updateWorkplaceSchema } from "../validators/attendance.validator";
 
 const router = Router();
 router.use(authenticate);
@@ -18,5 +18,10 @@ router.post("/check-out", validateBody(punchSchema), checkOut);
 router.get("/me", getMyAttendance);
 router.get("/", authorizePermission("MANAGE_ATTENDANCE"), listAttendance);
 router.patch("/:id/correct", authorizePermission("MANAGE_ATTENDANCE"), validateBody(correctionSchema), correctAttendance);
+
+router.get("/requests", listAttendanceRequests);
+router.post("/requests", validateBody(createAttendanceRequestSchema), createAttendanceRequest);
+router.patch("/requests/:id/decision", authorizePermission("MANAGE_ATTENDANCE"), validateBody(decideAttendanceRequestSchema), decideAttendanceRequest);
+router.patch("/requests/:id/cancel", cancelAttendanceRequest);
 
 export default router;

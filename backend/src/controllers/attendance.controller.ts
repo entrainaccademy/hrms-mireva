@@ -1,9 +1,23 @@
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
 import { Attendance } from "../models/attendance.model";
+import { AttendanceRequest } from "../models/attendance-request.model";
 import { Workplace, type WorkplaceDoc } from "../models/workplace.model";
 import { Employee } from "../models/employee.model";
 import { distanceMeters } from "../utils/geo.util";
+import { findEmployeeIdsWithPermission, sendPushToEmployees } from "../utils/push.util";
+
+const REQUEST_WINDOW_DAYS = 7;
+const isAttendanceAdmin = (permissions?: readonly string[]) => !!permissions?.includes("MANAGE_ATTENDANCE");
+
+function dateLabel(date: Date) {
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function istTimeToUtc(dateOnly: Date, time: string): Date {
+  const [hour, minute] = time.split(":").map(Number);
+  return new Date(dateOnly.getTime() + (hour * 60 + minute - 330) * 60_000);
+}
 
 function istDateOnly(at: Date = new Date()): Date {
   const parts = Object.fromEntries(
@@ -100,6 +114,119 @@ export async function checkOut(req: Request, res: Response) {
   await attendance.save();
 
   res.json({ attendance });
+}
+
+export async function createAttendanceRequest(req: Request, res: Response) {
+  const employeeId = req.auth!.employeeId;
+  const employee = await Employee.findById(employeeId);
+  if (!employee || employee.employmentStatus !== "active") {
+    res.status(403).json({ message: "Only active employees can request an attendance correction" });
+    return;
+  }
+
+  const { date: dateStr, checkInTime, checkOutTime, reason } = req.body as { date: string; checkInTime?: string; checkOutTime?: string; reason: string };
+  const date = new Date(`${dateStr}T00:00:00.000Z`);
+  const today = istDateOnly();
+  if (date > today) {
+    res.status(400).json({ message: "You cannot request attendance for a future date" });
+    return;
+  }
+  const oldestAllowed = new Date(today);
+  oldestAllowed.setUTCDate(oldestAllowed.getUTCDate() - REQUEST_WINDOW_DAYS);
+  if (date < oldestAllowed) {
+    res.status(403).json({ message: `Attendance requests can only be made for the last ${REQUEST_WINDOW_DAYS} days` });
+    return;
+  }
+
+  const existing = await AttendanceRequest.exists({ employee: employeeId, date, status: "pending" });
+  if (existing) {
+    res.status(409).json({ message: "You already have a pending attendance request for this date" });
+    return;
+  }
+
+  const attendanceRequest = await AttendanceRequest.create({ employee: employeeId, date, checkInTime, checkOutTime, reason });
+  res.status(201).json({ attendanceRequest });
+
+  findEmployeeIdsWithPermission("MANAGE_ATTENDANCE")
+    .then((approverIds) => sendPushToEmployees(approverIds.filter((id) => id !== employeeId), {
+      title: "Attendance correction request",
+      body: `${employee.firstName} ${employee.lastName} requested an attendance correction for ${dateLabel(date)}.`,
+      data: { type: "attendance-request", attendanceRequestId: attendanceRequest._id.toString() },
+    }))
+    .catch(() => {});
+}
+
+export async function listAttendanceRequests(req: Request, res: Response) {
+  const filter: Record<string, unknown> = {};
+  if (!isAttendanceAdmin(req.auth?.permissions) || req.query.scope === "mine") filter.employee = req.auth!.employeeId;
+  else if (req.query.scope === "approvals") filter.employee = { $ne: req.auth!.employeeId };
+  if (typeof req.query.status === "string" && ["pending", "approved", "rejected", "cancelled"].includes(req.query.status)) filter.status = req.query.status;
+  const attendanceRequests = await AttendanceRequest.find(filter)
+    .populate({ path: "employee", select: "firstName lastName employeeId designation", populate: { path: "designation", select: "title" } })
+    .populate("reviewedBy", "firstName lastName")
+    .sort({ createdAt: -1 });
+  res.json({ attendanceRequests });
+}
+
+export async function decideAttendanceRequest(req: Request, res: Response) {
+  const attendanceRequest = await AttendanceRequest.findById(req.params.id);
+  if (!attendanceRequest) {
+    res.status(404).json({ message: "Attendance request not found" });
+    return;
+  }
+  if (attendanceRequest.status !== "pending") {
+    res.status(409).json({ message: "Only pending requests can be reviewed" });
+    return;
+  }
+
+  const { decision, reviewNote } = req.body as { decision: "approved" | "rejected"; reviewNote?: string };
+  if (decision === "approved") {
+    const existing = await Attendance.findOne({ employee: attendanceRequest.employee, date: attendanceRequest.date });
+    const update: Record<string, unknown> = {};
+    if (attendanceRequest.checkInTime) update.checkIn = { at: istTimeToUtc(attendanceRequest.date, attendanceRequest.checkInTime), source: "manual" };
+    if (attendanceRequest.checkOutTime) update.checkOut = { at: istTimeToUtc(attendanceRequest.date, attendanceRequest.checkOutTime), source: "manual" };
+
+    const attendance = existing
+      ? await Attendance.findByIdAndUpdate(existing._id, update, { new: true, runValidators: true })
+      : await Attendance.create({ employee: attendanceRequest.employee, date: attendanceRequest.date, ...update });
+
+    if (attendance?.checkIn && attendance?.checkOut) {
+      attendance.workingHours = Math.round(((attendance.checkOut.at.getTime() - attendance.checkIn.at.getTime()) / 3_600_000) * 100) / 100;
+      await attendance.save();
+    }
+  }
+
+  attendanceRequest.status = decision;
+  attendanceRequest.reviewNote = reviewNote;
+  attendanceRequest.reviewedBy = new Types.ObjectId(req.auth!.employeeId);
+  attendanceRequest.reviewedAt = new Date();
+  await attendanceRequest.save();
+  res.json({ attendanceRequest });
+
+  sendPushToEmployees([attendanceRequest.employee.toString()], {
+    title: attendanceRequest.status === "approved" ? "Attendance request approved" : "Attendance request rejected",
+    body: `Your attendance request for ${dateLabel(attendanceRequest.date)} was ${attendanceRequest.status}${reviewNote ? `: ${reviewNote}` : "."}`,
+    data: { type: "attendance-request-decision", attendanceRequestId: attendanceRequest._id.toString() },
+  }).catch(() => {});
+}
+
+export async function cancelAttendanceRequest(req: Request, res: Response) {
+  const attendanceRequest = await AttendanceRequest.findById(req.params.id);
+  if (!attendanceRequest) {
+    res.status(404).json({ message: "Attendance request not found" });
+    return;
+  }
+  if (attendanceRequest.employee.toString() !== req.auth!.employeeId) {
+    res.status(403).json({ message: "You can only cancel your own requests" });
+    return;
+  }
+  if (attendanceRequest.status !== "pending") {
+    res.status(409).json({ message: "Only pending requests can be cancelled" });
+    return;
+  }
+  attendanceRequest.status = "cancelled";
+  await attendanceRequest.save();
+  res.json({ attendanceRequest });
 }
 
 export async function getMyAttendance(req: Request, res: Response) {

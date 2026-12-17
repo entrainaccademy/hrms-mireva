@@ -2,10 +2,11 @@ import { Schema, model, Types } from "mongoose";
 
 interface AttendancePunch {
   at: Date;
-  latitude: number;
-  longitude: number;
-  distanceMeters: number;
-  withinRadius: boolean;
+  source?: "gps" | "manual";
+  latitude?: number;
+  longitude?: number;
+  distanceMeters?: number;
+  withinRadius?: boolean;
   workplace?: Types.ObjectId;
   workplaceName?: string;
 }
@@ -35,10 +36,11 @@ export interface AttendanceDoc {
 const punchSchema = new Schema<AttendancePunch>(
   {
     at: { type: Date, required: true },
-    latitude: { type: Number, required: true },
-    longitude: { type: Number, required: true },
-    distanceMeters: { type: Number, required: true },
-    withinRadius: { type: Boolean, required: true },
+    source: { type: String, enum: ["gps", "manual"], default: "gps" },
+    latitude: { type: Number },
+    longitude: { type: Number },
+    distanceMeters: { type: Number },
+    withinRadius: { type: Boolean },
     workplace: { type: Schema.Types.ObjectId, ref: "Workplace" },
     workplaceName: { type: String, trim: true },
   },
