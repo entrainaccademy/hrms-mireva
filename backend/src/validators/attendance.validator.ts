@@ -29,11 +29,12 @@ const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").refin
   "Invalid date",
 );
 const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:mm format");
+const optionalTimeOfDay = z.preprocess((value) => (value === "" || value === null ? undefined : value), timeOfDay.optional());
 
 export const createAttendanceRequestSchema = z.object({
   date: dateOnly,
-  checkInTime: timeOfDay.optional(),
-  checkOutTime: timeOfDay.optional(),
+  checkInTime: optionalTimeOfDay,
+  checkOutTime: optionalTimeOfDay,
   reason: z.string().trim().min(5).max(500),
 })
   .refine((data) => data.checkInTime ?? data.checkOutTime, { path: ["checkInTime"], message: "Provide a check-in time, a check-out time, or both" })
