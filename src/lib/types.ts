@@ -193,7 +193,7 @@ export interface AttendanceCorrection {
 
 export interface Attendance {
   _id: string;
-  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "designation">;
+  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "designation"> | null;
   date: string;
   checkIn?: AttendancePunch;
   checkOut?: AttendancePunch;

@@ -304,7 +304,7 @@ function AdminAttendance() {
               ) : (
                 records.map((record) => (
                   <TableRow key={record._id} className="h-16 even:bg-muted/20">
-                    <TableCell className="pl-5"><span className="font-semibold">{record.employee.firstName} {record.employee.lastName}</span><span className="block text-xs text-muted-foreground">{record.employee.employeeId}</span></TableCell>
+                    <TableCell className="pl-5">{record.employee ? <><span className="font-semibold">{record.employee.firstName} {record.employee.lastName}</span><span className="block text-xs text-muted-foreground">{record.employee.employeeId}</span></> : <span className="text-muted-foreground italic">Deleted employee</span>}</TableCell>
                     <TableCell><PunchCell punch={record.checkIn} onCorrect={() => setCorrection({ record, field: "checkIn" })} /></TableCell>
                     <TableCell><PunchCell punch={record.checkOut} onCorrect={() => setCorrection({ record, field: "checkOut" })} /></TableCell>
                     <TableCell>{record.workingHours != null ? `${record.workingHours}h` : "—"}</TableCell>
