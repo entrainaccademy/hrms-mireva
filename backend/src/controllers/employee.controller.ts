@@ -6,13 +6,15 @@ import { ROLES } from "../types/roles";
 import { AccessRole } from "../models/access-role.model";
 
 export async function listEmployees(req: Request, res: Response) {
-  const { search, designation, employmentStatus, role, accessRole, page = "1", limit = "20" } = req.query as Record<
+  const { search, designation, department, shift, employmentStatus, role, accessRole, page = "1", limit = "20" } = req.query as Record<
     string,
     string
   >;
 
   const filter: Record<string, unknown> = {};
   if (designation) filter.designation = designation;
+  if (department) filter.department = department;
+  if (shift) filter.shift = shift;
   if (employmentStatus) filter.employmentStatus = employmentStatus;
   if (role) {
     if (!ROLES.includes(role as (typeof ROLES)[number])) {
@@ -39,6 +41,8 @@ export async function listEmployees(req: Request, res: Response) {
     Employee.find(filter)
       .select("-photoUrl")
       .populate("designation", "title")
+      .populate("department", "name")
+      .populate("shift", "name startTime endTime")
       .sort({ createdAt: -1 })
       .skip((pageNum - 1) * limitNum)
       .limit(limitNum),
@@ -67,6 +71,8 @@ export async function createEmployee(req: Request, res: Response) {
 export async function getEmployee(req: Request, res: Response) {
   const employee = await Employee.findById(req.params.id)
     .populate("designation", "title")
+    .populate("department", "name")
+    .populate("shift", "name startTime endTime breakMinutes graceMinutes")
     .populate("reportingManager", "firstName lastName employeeId");
   if (!employee) {
     res.status(404).json({ message: "Employee not found" });

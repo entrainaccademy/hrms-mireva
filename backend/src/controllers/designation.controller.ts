@@ -3,7 +3,10 @@ import { Designation } from "../models/designation.model";
 import { Employee } from "../models/employee.model";
 
 export async function listDesignations(req: Request, res: Response) {
-  const designations = await Designation.find().sort({ title: 1 });
+  const { department } = req.query as Record<string, string>;
+  const filter: Record<string, unknown> = {};
+  if (department) filter.department = department;
+  const designations = await Designation.find(filter).populate("department", "name").sort({ title: 1 });
   res.json({ designations });
 }
 
@@ -13,7 +16,7 @@ export async function createDesignation(req: Request, res: Response) {
 }
 
 export async function getDesignation(req: Request, res: Response) {
-  const designation = await Designation.findById(req.params.id);
+  const designation = await Designation.findById(req.params.id).populate("department", "name");
   if (!designation) {
     res.status(404).json({ message: "Designation not found" });
     return;
@@ -25,7 +28,7 @@ export async function updateDesignation(req: Request, res: Response) {
   const designation = await Designation.findByIdAndUpdate(req.params.id, req.body, {
     new: true,
     runValidators: true,
-  });
+  }).populate("department", "name");
   if (!designation) {
     res.status(404).json({ message: "Designation not found" });
     return;

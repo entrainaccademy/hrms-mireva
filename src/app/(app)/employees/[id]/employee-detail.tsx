@@ -8,7 +8,7 @@ import { ArrowLeft, Eye, EyeOff, Loader2, Plus, Trash2, UserX } from "lucide-rea
 import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { Designation, Employee, PreviousExperience, SalaryComponent } from "@/lib/types";
+import type { Department, Designation, Employee, PreviousExperience, SalaryComponent, Shift } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -51,11 +51,15 @@ const detailSections = [
 
 type DetailSection = (typeof detailSections)[number]["id"];
 
+const formatShiftTime = (value: string) => new Date(`2000-01-01T${value}:00`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+
 export function EmployeeDetail({ id }: { id: string }) {
   const router = useRouter();
   const { employee: currentEmployee } = useAuth();
   const { data, loading, reload } = useApi<{ employee: Employee }>(`/employees/${id}`);
   const { data: designationsData } = useApi<{ designations: Designation[] }>("/designations");
+  const { data: departmentsData } = useApi<{ departments: Department[] }>("/departments");
+  const { data: shiftsData } = useApi<{ shifts: Shift[] }>("/shifts?includeInactive=true");
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -150,6 +154,8 @@ export function EmployeeDetail({ id }: { id: string }) {
           <ProfileForm
             employee={employee}
             designations={designationsData?.designations ?? []}
+            departments={departmentsData?.departments ?? []}
+            shifts={shiftsData?.shifts ?? []}
             onSaved={reload}
           />
           </div>
@@ -300,10 +306,14 @@ function PasswordForm({ employee }: { employee: Employee }) {
 function ProfileForm({
   employee,
   designations,
+  departments,
+  shifts,
   onSaved,
 }: {
   employee: Employee;
   designations: Designation[];
+  departments: Department[];
+  shifts: Shift[];
   onSaved: () => void;
 }) {
   const [form, setForm] = useState({
@@ -313,9 +323,14 @@ function ProfileForm({
     phone: employee.phone ?? "",
     joiningDate: employee.joiningDate.slice(0, 10),
     designation: typeof employee.designation === "object" ? employee.designation?._id ?? "" : employee.designation ?? "",
+    department: typeof employee.department === "object" ? employee.department?._id ?? "" : employee.department ?? "",
+    shift: typeof employee.shift === "object" ? employee.shift?._id ?? "" : employee.shift ?? "",
     employmentStatus: employee.employmentStatus,
+    gender: employee.gender ?? "",
+    employmentType: employee.employmentType,
   });
   const [submitting, setSubmitting] = useState(false);
+  const visibleDesignations = designations.filter((item) => !item.department || !form.department || (typeof item.department === "object" ? item.department._id : item.department) === form.department);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -326,6 +341,9 @@ function ProfileForm({
         body: JSON.stringify({
           ...form,
           designation: form.designation || undefined,
+          department: form.department || undefined,
+          shift: form.shift || undefined,
+          gender: form.gender || undefined,
         }),
       });
       toast.success("Profile updated");
@@ -397,12 +415,72 @@ function ProfileForm({
                 value={form.designation}
                 onValueChange={(v) => setForm((f) => ({ ...f, designation: !v || v === "none" ? "" : v }))}
               >
-                <SelectTrigger><span className="truncate">{designations.find((d) => d._id === form.designation)?.title ?? "Unassigned"}</span></SelectTrigger>
+                <SelectTrigger><span className="truncate">{visibleDesignations.find((d) => d._id === form.designation)?.title ?? "Unassigned"}</span></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Unassigned</SelectItem>
-                  {designations.map((d) => (
+                  {visibleDesignations.map((d) => (
                     <SelectItem key={d._id} value={d._id}>
                       {d.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Department">
+              <Select
+                value={form.department}
+                onValueChange={(v) => {
+                  const next = !v || v === "none" ? "" : v;
+                  setForm((f) => {
+                    const stillValid = designations.find((d) => d._id === f.designation && (!d.department || (typeof d.department === "object" ? d.department._id : d.department) === next));
+                    return { ...f, department: next, designation: stillValid ? f.designation : "" };
+                  });
+                }}
+              >
+                <SelectTrigger><span className="truncate">{departments.find((d) => d._id === form.department)?.name ?? "Unassigned"}</span></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Unassigned</SelectItem>
+                  {departments.map((d) => (
+                    <SelectItem key={d._id} value={d._id}>
+                      {d.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Gender">
+              <Select value={form.gender || "unspecified"} onValueChange={(v) => setForm((f) => ({ ...f, gender: !v || v === "unspecified" ? "" : v }))}>
+                <SelectTrigger><span className="capitalize">{form.gender || "Not specified"}</span></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unspecified">Not specified</SelectItem>
+                  <SelectItem value="male">Male</SelectItem>
+                  <SelectItem value="female">Female</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Employee type">
+              <Select value={form.employmentType} onValueChange={(v) => v && setForm((f) => ({ ...f, employmentType: v as Employee["employmentType"] }))}>
+                <SelectTrigger><span className="capitalize">{form.employmentType.replace("_", " ")}</span></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="full_time">Full-time</SelectItem>
+                  <SelectItem value="part_time">Part-time</SelectItem>
+                  <SelectItem value="hybrid">Hybrid</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Shift">
+              <Select value={form.shift || "none"} onValueChange={(v) => setForm((f) => ({ ...f, shift: !v || v === "none" ? "" : v }))}>
+                <SelectTrigger><span className="truncate">{shifts.find((s) => s._id === form.shift)?.name ?? "Unassigned"}</span></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Unassigned</SelectItem>
+                  {shifts.map((s) => (
+                    <SelectItem key={s._id} value={s._id}>
+                      {s.name} ({formatShiftTime(s.startTime)} – {formatShiftTime(s.endTime)})
                     </SelectItem>
                   ))}
                 </SelectContent>

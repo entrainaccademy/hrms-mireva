@@ -5,6 +5,12 @@ import { ROLES, type Role } from "../types/roles";
 export const EMPLOYMENT_STATUSES = ["active", "inactive", "terminated", "resigned"] as const;
 export type EmploymentStatus = (typeof EMPLOYMENT_STATUSES)[number];
 
+export const GENDERS = ["male", "female", "other"] as const;
+export type Gender = (typeof GENDERS)[number];
+
+export const EMPLOYMENT_TYPES = ["full_time", "part_time", "hybrid"] as const;
+export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
+
 interface EmergencyContact {
   name: string;
   relationship: string;
@@ -50,9 +56,13 @@ export interface EmployeeDoc {
   role: Role;
   accessRole?: Types.ObjectId;
   designation?: Types.ObjectId;
+  department?: Types.ObjectId;
+  shift?: Types.ObjectId;
   reportingManager?: Types.ObjectId;
   joiningDate: Date;
   employmentStatus: EmploymentStatus;
+  gender?: Gender;
+  employmentType: EmploymentType;
   emergencyContact?: EmergencyContact;
   bankDetails?: BankDetails;
   salaryStructure: SalaryStructureItem[];
@@ -126,9 +136,13 @@ const employeeSchema = new Schema<EmployeeDoc>(
     role: { type: String, enum: ROLES, required: true, default: "manager" },
     accessRole: { type: Schema.Types.ObjectId, ref: "AccessRole" },
     designation: { type: Schema.Types.ObjectId, ref: "Designation" },
+    department: { type: Schema.Types.ObjectId, ref: "Department" },
+    shift: { type: Schema.Types.ObjectId, ref: "Shift" },
     reportingManager: { type: Schema.Types.ObjectId, ref: "Employee" },
     joiningDate: { type: Date, required: true },
     employmentStatus: { type: String, enum: EMPLOYMENT_STATUSES, default: "active" },
+    gender: { type: String, enum: GENDERS },
+    employmentType: { type: String, enum: EMPLOYMENT_TYPES, default: "full_time" },
     emergencyContact: emergencyContactSchema,
     bankDetails: bankDetailsSchema,
     salaryStructure: { type: [salaryStructureItemSchema], default: [] },

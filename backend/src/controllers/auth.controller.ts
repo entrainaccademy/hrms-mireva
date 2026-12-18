@@ -10,7 +10,11 @@ import bcrypt from "bcryptjs";
 export async function login(req: Request, res: Response) {
   const { email, password } = req.body as LoginInput;
 
-  const employee = await Employee.findOne({ email }).select("+passwordHash").populate("designation", "title");
+  const employee = await Employee.findOne({ email })
+    .select("+passwordHash")
+    .populate("designation", "title")
+    .populate("department", "name")
+    .populate("shift", "name startTime endTime breakMinutes graceMinutes");
   if (!employee || employee.employmentStatus !== "active") {
     res.status(401).json({ message: "Invalid email or password" });
     return;
@@ -23,8 +27,10 @@ export async function login(req: Request, res: Response) {
   }
 
   const token = signToken({ sub: employee._id.toString(), role: employee.role });
-  const refreshToken = await issueRefreshToken(employee._id.toString());
-  const customRole = employee.accessRole ? await AccessRole.findById(employee.accessRole) : null;
+  const [refreshToken, customRole] = await Promise.all([
+    issueRefreshToken(employee._id.toString()),
+    employee.accessRole ? AccessRole.findById(employee.accessRole) : Promise.resolve(null),
+  ]);
   res.json({
     token,
     refreshToken,
@@ -36,6 +42,8 @@ export async function login(req: Request, res: Response) {
       email: employee.email,
       role: employee.role,
       designation: employee.designation ?? null,
+      department: employee.department ?? null,
+      shift: employee.shift ?? null,
       accessRole: customRole ? { _id: customRole._id, name: customRole.name } : null,
       permissions: customRole ? customRole.permissions : SYSTEM_PERMISSIONS[employee.role],
     },
@@ -67,7 +75,9 @@ export async function logout(req: Request, res: Response) {
 
 export async function me(req: Request, res: Response) {
   const employee = await Employee.findById(req.auth!.employeeId)
-    .populate("designation", "title");
+    .populate("designation", "title")
+    .populate("department", "name")
+    .populate("shift", "name startTime endTime breakMinutes graceMinutes");
   if (!employee) {
     res.status(404).json({ message: "Employee not found" });
     return;

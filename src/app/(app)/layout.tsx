@@ -32,6 +32,7 @@ function HeaderBreadcrumb() {
     "/dashboard": "Dashboard",
     "/employees": "Employees",
     "/designations": "Designations",
+    "/departments": "Departments",
     "/attendance": "Attendance",
     "/shifts": "Shifts",
     "/leave": "Leave",

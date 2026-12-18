@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ROLES } from "../types/roles";
-import { EMPLOYMENT_STATUSES } from "../models/employee.model";
+import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, GENDERS } from "../models/employee.model";
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
 
@@ -38,9 +38,13 @@ export const createEmployeeSchema = z.object({
   password: z.string().min(8),
   role: z.enum(ROLES).default("manager"),
   designation: objectId.optional(),
+  department: objectId.optional(),
+  shift: objectId.optional(),
   reportingManager: objectId.optional(),
   joiningDate: z.coerce.date(),
   dateOfBirth: z.coerce.date().optional(),
+  gender: z.enum(GENDERS).optional(),
+  employmentType: z.enum(EMPLOYMENT_TYPES).default("full_time"),
   address: z.string().trim().optional(),
   city: z.string().trim().optional(),
   state: z.string().trim().optional(),

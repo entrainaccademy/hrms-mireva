@@ -4,6 +4,7 @@ import { Attendance } from "../models/attendance.model";
 import { AttendanceRequest } from "../models/attendance-request.model";
 import { Workplace, type WorkplaceDoc } from "../models/workplace.model";
 import { Employee } from "../models/employee.model";
+import { Shift, type ShiftDoc } from "../models/shift.model";
 import { distanceMeters } from "../utils/geo.util";
 import { findEmployeeIdsWithPermission, sendPushToEmployees } from "../utils/push.util";
 
@@ -47,7 +48,10 @@ export async function checkIn(req: Request, res: Response) {
   const employeeId = req.auth!.employeeId;
   const { latitude, longitude } = req.body as { latitude: number; longitude: number };
 
-  const nearest = await findNearestWorkplace(latitude, longitude);
+  const [nearest, employee] = await Promise.all([
+    findNearestWorkplace(latitude, longitude),
+    Employee.findById(employeeId).populate("shift"),
+  ]);
   if (!nearest) {
     res.status(400).json({ message: "No workplace location has been configured yet. Ask an admin to set one up." });
     return;
@@ -67,15 +71,20 @@ export async function checkIn(req: Request, res: Response) {
     return;
   }
 
+  const shift = employee?.shift as unknown as ShiftDoc | undefined;
+  const shiftStartTime = shift?.startTime ?? workplace.shiftStartTime;
+  const graceMinutes = shift?.graceMinutes ?? workplace.graceMinutes;
+
   const now = new Date();
-  const [startHour, startMinute] = workplace.shiftStartTime.split(":").map(Number);
+  const [startHour, startMinute] = shiftStartTime.split(":").map(Number);
   const [nowHour, nowMinute] = istTimeOfDay(now).split(":").map(Number);
-  const isLate = nowHour * 60 + nowMinute > startHour * 60 + startMinute + workplace.graceMinutes;
+  const isLate = nowHour * 60 + nowMinute > startHour * 60 + startMinute + graceMinutes;
 
   const checkIn = { at: now, latitude, longitude, distanceMeters: Math.round(distance), withinRadius, workplace: workplace._id, workplaceName: workplace.name };
+  const shiftFields = { shift: shift?._id, shiftName: shift?.name };
   const attendance = existing
-    ? await Attendance.findByIdAndUpdate(existing._id, { checkIn, isLate }, { new: true, runValidators: true })
-    : await Attendance.create({ employee: employeeId, date, checkIn, isLate });
+    ? await Attendance.findByIdAndUpdate(existing._id, { checkIn, isLate, ...shiftFields }, { new: true, runValidators: true })
+    : await Attendance.create({ employee: employeeId, date, checkIn, isLate, ...shiftFields });
 
   res.status(201).json({ attendance });
 }

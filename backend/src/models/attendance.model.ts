@@ -28,6 +28,8 @@ export interface AttendanceDoc {
   checkOut?: AttendancePunch;
   isLate: boolean;
   workingHours?: number;
+  shift?: Types.ObjectId;
+  shiftName?: string;
   corrections: AttendanceCorrection[];
   createdAt: Date;
   updatedAt: Date;
@@ -67,6 +69,8 @@ const attendanceSchema = new Schema<AttendanceDoc>(
     checkOut: punchSchema,
     isLate: { type: Boolean, default: false },
     workingHours: { type: Number, min: 0 },
+    shift: { type: Schema.Types.ObjectId, ref: "Shift" },
+    shiftName: { type: String, trim: true },
     corrections: { type: [correctionSchema], default: [] },
   },
   { timestamps: true },

@@ -8,7 +8,7 @@ import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
 import { toast } from "sonner";
-import type { Designation, Employee } from "@/lib/types";
+import type { Department, Designation, Employee } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,6 +38,7 @@ export default function EmployeesPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
   const [designationFilter, setDesignationFilter] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
   const [page, setPage] = useState(1);
   const [employeeToDeactivate, setEmployeeToDeactivate] = useState<Employee | null>(null);
   const [deactivating, setDeactivating] = useState(false);
@@ -49,12 +50,14 @@ export default function EmployeesPage() {
     if (search) params.set("search", search);
     if (status !== "all") params.set("employmentStatus", status);
     if (designationFilter) params.set("designation", designationFilter);
+    if (departmentFilter) params.set("department", departmentFilter);
     params.set("page", String(page));
     return `/employees?${params.toString()}`;
-  }, [search, status, designationFilter, page]);
+  }, [search, status, designationFilter, departmentFilter, page]);
 
   const { data, loading, error, reload } = useApi<EmployeeListResponse>(path);
   const { data: designationsData } = useApi<{ designations: Designation[] }>("/designations");
+  const { data: departmentsData } = useApi<{ departments: Department[] }>("/departments");
 
   async function handleDeactivate() {
     if (!employeeToDeactivate) return;
@@ -119,6 +122,13 @@ export default function EmployeesPage() {
               {(designationsData?.designations ?? []).map((item) => <option key={item._id} value={item._id}>{item.title}</option>)}
             </select>
           </label>
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span className="sr-only">Filter by department</span>
+            <select value={departmentFilter} onChange={(event) => { setDepartmentFilter(event.target.value); setPage(1); }} className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+              <option value="">All departments</option>
+              {(departmentsData?.departments ?? []).map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+            </select>
+          </label>
         </div>
 
         <Table className="min-w-[760px]">
@@ -129,6 +139,7 @@ export default function EmployeesPage() {
             <TableRow>
               <TableHead className="pl-5">Employee</TableHead>
               <TableHead>Designation</TableHead>
+              <TableHead>Department</TableHead>
               <TableHead>Joined</TableHead>
               <TableHead className="pr-5 text-right">Actions</TableHead>
             </TableRow>
@@ -137,7 +148,7 @@ export default function EmployeesPage() {
             {loading ? (
               Array.from({ length: 6 }).map((_, i) => (
                 <TableRow key={i} className="h-16">
-                  {Array.from({ length: 4 }).map((_, j) => (
+                  {Array.from({ length: 5 }).map((_, j) => (
                     <TableCell key={j}>
                       <Skeleton className="h-5 w-full max-w-32" />
                     </TableCell>
@@ -146,13 +157,13 @@ export default function EmployeesPage() {
               ))
             ) : error ? (
               <TableRow>
-                <TableCell colSpan={4} className="p-0">
+                <TableCell colSpan={5} className="p-0">
                   <EmptyState icon={Users} title="Could not load employees" description={error} action={<Button variant="outline" onClick={reload} className="mt-3">Try again</Button>} />
                 </TableCell>
               </TableRow>
             ) : !data?.employees.length ? (
               <TableRow>
-                <TableCell colSpan={4} className="p-0">
+                <TableCell colSpan={5} className="p-0">
                   <EmptyState
                     icon={Users}
                     title="No employees found"
@@ -196,6 +207,9 @@ export default function EmployeesPage() {
                   </TableCell>
                   <TableCell>
                     {typeof employee.designation === "object" ? employee.designation?.title : "—"}
+                  </TableCell>
+                  <TableCell>
+                    {typeof employee.department === "object" ? employee.department?.name : "—"}
                   </TableCell>
                   <TableCell>{new Date(employee.joiningDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</TableCell>
                   <TableCell className="pr-5 text-right">

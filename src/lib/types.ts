@@ -1,11 +1,33 @@
 export type Role = "super_admin" | "hr_admin" | "manager" | "accountant";
-export type Permission = "VIEW_DASHBOARD" | "VIEW_EMPLOYEES" | "MANAGE_EMPLOYEES" | "MANAGE_DESIGNATIONS" | "MANAGE_ATTENDANCE" | "MANAGE_SHIFTS" | "REQUEST_LEAVE" | "MANAGE_LEAVE_TYPES" | "APPROVE_LEAVE" | "MANAGE_PAYROLL" | "MANAGE_PAYSLIPS" | "MANAGE_ROLES";
+export type Permission = "VIEW_DASHBOARD" | "VIEW_EMPLOYEES" | "MANAGE_EMPLOYEES" | "MANAGE_DESIGNATIONS" | "MANAGE_DEPARTMENTS" | "MANAGE_ATTENDANCE" | "MANAGE_SHIFTS" | "REQUEST_LEAVE" | "MANAGE_LEAVE_TYPES" | "APPROVE_LEAVE" | "MANAGE_PAYROLL" | "MANAGE_PAYSLIPS" | "MANAGE_ROLES";
 
 export type EmploymentStatus = "active" | "inactive" | "terminated" | "resigned";
+export type Gender = "male" | "female" | "other";
+export type EmploymentType = "full_time" | "part_time" | "hybrid";
 
 export interface Designation {
   _id: string;
   title: string;
+  department?: Department | string | null;
+  isActive: boolean;
+}
+
+export interface Department {
+  _id: string;
+  name: string;
+  isActive: boolean;
+}
+
+export interface Shift {
+  _id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  graceMinutes: number;
+  durationMinutes: number;
+  workMinutes: number;
+  crossesMidnight: boolean;
   isActive: boolean;
 }
 
@@ -61,9 +83,13 @@ export interface Employee {
   role: Role;
   accessRole?: { _id: string; name: string } | string | null;
   designation?: Designation | string;
+  department?: Department | string;
+  shift?: Shift | string;
   reportingManager?: { _id: string; firstName: string; lastName: string; employeeId: string } | string;
   joiningDate: string;
   employmentStatus: EmploymentStatus;
+  gender?: Gender;
+  employmentType: EmploymentType;
   address?: string;
   city?: string;
   state?: string;
@@ -85,6 +111,8 @@ export interface AuthEmployee {
   email: string;
   role: Role;
   designation?: { _id: string; title: string } | null;
+  department?: { _id: string; name: string } | null;
+  shift?: { _id: string; name: string; startTime: string; endTime: string; breakMinutes: number; graceMinutes: number } | null;
   accessRole?: { _id: string; name: string } | null;
   permissions?: Permission[];
 }
@@ -172,4 +200,20 @@ export interface Attendance {
   isLate: boolean;
   workingHours?: number;
   corrections: AttendanceCorrection[];
+}
+
+export type AttendanceRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export interface AttendanceRequest {
+  _id: string;
+  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "designation">;
+  date: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  reason: string;
+  status: AttendanceRequestStatus;
+  reviewNote?: string;
+  reviewedBy?: Pick<Employee, "_id" | "firstName" | "lastName">;
+  reviewedAt?: string;
+  createdAt: string;
 }

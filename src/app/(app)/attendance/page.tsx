@@ -1,12 +1,12 @@
 "use client";
 
 import { startTransition, useEffect, useState } from "react";
-import { CalendarCheck, Loader2, LogIn, LogOut, MapPin } from "lucide-react";
+import { CalendarCheck, Loader2, LogIn, LogOut, MapPin, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
 import { useApi } from "@/lib/use-api";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { Attendance, Designation, Workplace } from "@/lib/types";
+import type { Attendance, AttendanceRequest, Designation, Workplace } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +16,8 @@ import { EmptyState } from "@/components/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AttendanceRequestDialog } from "./attendance-request-dialog";
+import { AttendanceRequestsTable } from "./attendance-requests-table";
 
 const todayStr = () => new Date().toLocaleDateString("en-CA");
 const timeLabel = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "—");
@@ -41,16 +43,38 @@ function getCurrentPosition(): Promise<GeolocationPosition> {
 }
 
 function MyAttendance() {
+  const { employee } = useAuth();
+  const myId = employee?.id ?? (employee as unknown as { _id?: string } | null)?._id;
   const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>("/attendance/me");
+  const { data: requestsData, loading: requestsLoading, error: requestsError, reload: reloadRequests } = useApi<{ attendanceRequests: AttendanceRequest[] }>("/attendance/requests?scope=mine");
   const [punching, setPunching] = useState<"in" | "out" | null>(null);
   const [today, setToday] = useState("");
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [cancelling, setCancelling] = useState<AttendanceRequest | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     startTransition(() => setToday(todayStr()));
   }, []);
 
   const records = data?.attendance ?? [];
+  const requests = requestsData?.attendanceRequests ?? [];
   const todayRecord = records.find((record) => record.date.slice(0, 10) === today);
+
+  async function confirmCancel() {
+    if (!cancelling) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/attendance/requests/${cancelling._id}/cancel`, { method: "PATCH" });
+      toast.success("Attendance request cancelled");
+      setCancelling(null);
+      reloadRequests();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not cancel attendance request");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function punch(kind: "in" | "out") {
     setPunching(kind);
@@ -71,7 +95,10 @@ function MyAttendance() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-3xl font-semibold tracking-tight">Attendance</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight">Attendance</h1>
+        <Button variant="outline" onClick={() => setRequestOpen(true)}><Plus /> Request attendance</Button>
+      </div>
       <Card>
         <CardHeader><CardTitle className="text-base">Today</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -134,12 +161,30 @@ function MyAttendance() {
           </TableBody>
         </Table>
       </div>
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold tracking-tight">My attendance requests</h2>
+        <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+          <AttendanceRequestsTable requests={requests} loading={requestsLoading} error={requestsError} admin={false} myId={myId} onRetry={reloadRequests} onAction={(_kind, request) => setCancelling(request)} />
+        </div>
+      </div>
+
+      <AttendanceRequestDialog open={requestOpen} onOpenChange={setRequestOpen} onSaved={reloadRequests} />
+      <Dialog open={!!cancelling} onOpenChange={(open) => { if (!open && !busy) setCancelling(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel attendance request</DialogTitle>
+            <DialogDescription>Cancel this pending request?</DialogDescription>
+          </DialogHeader>
+          <DialogFooter><Button variant="outline" onClick={() => setCancelling(null)} disabled={busy}>Back</Button><Button variant="destructive" onClick={confirmCancel} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" />} Confirm</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
 function AdminAttendance() {
-  const [section, setSection] = useState<"daily" | "location">("daily");
+  const [section, setSection] = useState<"daily" | "requests" | "location">("daily");
   const [correction, setCorrection] = useState<{ record: Attendance; field: "checkIn" | "checkOut" } | null>(null);
   const [correctionValue, setCorrectionValue] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
@@ -147,6 +192,10 @@ function AdminAttendance() {
   const [date, setDate] = useState("");
   const [status, setStatus] = useState<"all" | "late" | "not-checked-out">("all");
   const [designationFilter, setDesignationFilter] = useState("");
+  const [requestStatus, setRequestStatus] = useState<"all" | "pending" | "approved" | "rejected">("pending");
+  const [decision, setDecision] = useState<{ kind: "approve" | "reject"; request: AttendanceRequest } | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
+  const [deciding, setDeciding] = useState(false);
 
   useEffect(() => {
     startTransition(() => setDate(todayStr()));
@@ -157,13 +206,37 @@ function AdminAttendance() {
   params.set("to", date);
   if (status !== "all") params.set("status", status);
   if (designationFilter) params.set("designation", designationFilter);
+  const requestParams = new URLSearchParams();
+  requestParams.set("scope", "approvals");
+  if (requestStatus !== "all") requestParams.set("status", requestStatus);
   const { data, loading, error, reload } = useApi<{ attendance: Attendance[] }>(section === "daily" && date ? `/attendance?${params}` : null);
   const { data: designationsData } = useApi<{ designations: Designation[] }>(section === "daily" ? "/designations" : null);
+  const { data: requestsData, loading: requestsLoading, error: requestsError, reload: reloadRequests } = useApi<{ attendanceRequests: AttendanceRequest[] }>(section === "requests" ? `/attendance/requests?${requestParams}` : null);
   const { data: workplacesData, loading: workplacesLoading, error: workplacesError, reload: reloadWorkplaces } = useApi<{ workplaces: Workplace[] }>(section === "location" ? "/attendance/workplaces" : null);
   const records = data?.attendance ?? [];
+  const attendanceRequests = requestsData?.attendanceRequests ?? [];
   const workplaces = workplacesData?.workplaces ?? [];
   const designations = designationsData?.designations ?? [];
   const failure = (err: unknown, fallback: string) => toast.error(err instanceof ApiError ? err.message : fallback);
+
+  async function submitDecision() {
+    if (!decision) return;
+    setDeciding(true);
+    try {
+      await apiFetch(`/attendance/requests/${decision.request._id}/decision`, {
+        method: "PATCH",
+        body: JSON.stringify({ decision: decision.kind === "approve" ? "approved" : "rejected", reviewNote: reviewNote || undefined }),
+      });
+      toast.success("Attendance request updated");
+      setDecision(null);
+      setReviewNote("");
+      reloadRequests();
+    } catch (err) {
+      failure(err, "Could not update attendance request");
+    } finally {
+      setDeciding(false);
+    }
+  }
 
   async function submitCorrection() {
     if (!correction || !correctionValue || !correctionReason.trim()) return;
@@ -190,7 +263,7 @@ function AdminAttendance() {
       <h1 className="text-3xl font-semibold tracking-tight">Attendance</h1>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-6 rounded-xl border bg-card px-5 shadow-sm" role="tablist" aria-label="Attendance sections">
-          {([ ["daily", "Daily attendance"], ["location", "Workplace location"] ] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={section === id} onClick={() => setSection(id)} className={`border-b-2 py-3 text-sm font-medium transition-colors ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
+          {([ ["daily", "Daily attendance"], ["requests", "Requests"], ["location", "Workplace location"] ] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={section === id} onClick={() => setSection(id)} className={`border-b-2 py-3 text-sm font-medium transition-colors ${section === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
         </div>
         {section === "daily" && <div role="tabpanel" className="overflow-hidden rounded-xl border bg-card shadow-sm">
           <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
@@ -242,8 +315,26 @@ function AdminAttendance() {
             </TableBody>
           </Table>
         </div>}
+        {section === "requests" && <div role="tabpanel" className="overflow-hidden rounded-xl border bg-card shadow-sm">
+          <div className="flex flex-wrap gap-2 border-b px-5 py-3" aria-label="Filter attendance requests by status">{(["all", "pending", "approved", "rejected"] as const).map((item) => <button key={item} type="button" aria-pressed={requestStatus === item} onClick={() => setRequestStatus(item)} className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${requestStatus === item ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-accent"}`}>{item === "all" ? "Requests" : item === "rejected" ? "Declined" : item[0].toUpperCase() + item.slice(1)}</button>)}</div>
+          <AttendanceRequestsTable requests={attendanceRequests} loading={requestsLoading} error={requestsError} admin onRetry={reloadRequests} onAction={(kind, request) => { if (kind === "approve" || kind === "reject") setDecision({ kind, request }); }} />
+        </div>}
         {section === "location" && <div role="tabpanel">{workplacesLoading ? <Skeleton className="h-72 w-full" /> : workplacesError ? <EmptyState icon={MapPin} title="Could not load workplace location" description={workplacesError} action={<Button variant="outline" onClick={reloadWorkplaces}>Try again</Button>} /> : <WorkplaceSection key={workplaces[0]?._id ?? "new"} workplace={workplaces[0] ?? null} onSaved={reloadWorkplaces} />}</div>}
       </div>
+
+      <Dialog open={!!decision} onOpenChange={(open) => { if (!open && !deciding) { setDecision(null); setReviewNote(""); } }}>
+        <DialogContent className={decision?.kind === "reject" ? "gap-6 p-6 sm:max-w-xl sm:p-8" : undefined}>
+          <DialogHeader>
+            <DialogTitle>{decision?.kind === "reject" ? "Decline attendance request" : "Approve attendance request"}</DialogTitle>
+            <DialogDescription>Confirm your decision for this attendance request.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="attReviewNote">Review note (optional)</Label>
+            {decision?.kind === "reject" ? <textarea id="attReviewNote" maxLength={500} rows={4} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} className="w-full rounded-lg border border-input bg-background p-3 text-base outline-none focus-visible:border-ring" /> : <Input id="attReviewNote" maxLength={500} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} />}
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setDecision(null)} disabled={deciding}>Back</Button><Button variant={decision?.kind === "reject" ? "destructive" : "default"} onClick={submitDecision} disabled={deciding}>{deciding && <Loader2 className="size-4 animate-spin" />} Confirm</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!correction} onOpenChange={(open) => { if (!open && !correcting) { setCorrection(null); setCorrectionValue(""); setCorrectionReason(""); } }}>
         <DialogContent className="gap-6 p-6 sm:max-w-xl sm:p-8">
