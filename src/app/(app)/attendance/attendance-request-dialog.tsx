@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
@@ -16,6 +16,11 @@ const todayStr = () => new Date().toLocaleDateString("en-CA");
 export function AttendanceRequestDialog({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
   const [form, setForm] = useState<RequestForm>(emptyForm);
   const [busy, setBusy] = useState(false);
+  const [maxDate, setMaxDate] = useState("");
+
+  useEffect(() => {
+    startTransition(() => setMaxDate(todayStr()));
+  }, []);
 
   function close() { onOpenChange(false); setForm(emptyForm); }
 
@@ -46,7 +51,7 @@ export function AttendanceRequestDialog({ open, onOpenChange, onSaved }: { open:
         <DialogDescription>Forgot to punch in or out? Fill in only the time you missed, with a reason.</DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2"><Label htmlFor="attReqDate">Date</Label><Input id="attReqDate" type="date" required max={todayStr()} value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} /></div>
+        <div className="flex flex-col gap-2"><Label htmlFor="attReqDate">Date</Label><Input id="attReqDate" type="date" required max={maxDate || undefined} value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} /></div>
         <div className="grid grid-cols-2 gap-4">
           <div className="flex flex-col gap-2"><Label htmlFor="attReqIn">Check-in time</Label><Input id="attReqIn" type="time" value={form.checkInTime} onChange={(event) => setForm((current) => ({ ...current, checkInTime: event.target.value }))} /></div>
           <div className="flex flex-col gap-2"><Label htmlFor="attReqOut">Check-out time</Label><Input id="attReqOut" type="time" value={form.checkOutTime} onChange={(event) => setForm((current) => ({ ...current, checkOutTime: event.target.value }))} /></div>
