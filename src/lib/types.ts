@@ -130,7 +130,7 @@ export type PayslipStatus = "draft" | "published";
 
 export interface Payslip {
   _id: string;
-  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "email" | "designation" | "bankDetails">;
+  employee: Pick<Employee, "_id" | "firstName" | "lastName" | "employeeId" | "email" | "designation" | "bankDetails"> | null;
   month: number;
   year: number;
   earnings: { name: string; amount: number }[];

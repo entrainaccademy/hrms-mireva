@@ -37,8 +37,10 @@ export const createAttendanceRequestSchema = z.object({
   checkOutTime: optionalTimeOfDay,
   reason: z.string().trim().min(5).max(500),
 })
-  .refine((data) => data.checkInTime ?? data.checkOutTime, { path: ["checkInTime"], message: "Provide a check-in time, a check-out time, or both" })
-  .refine((data) => !data.checkInTime || !data.checkOutTime || data.checkOutTime > data.checkInTime, { path: ["checkOutTime"], message: "Check-out time must be after check-in time" });
+  .refine((data) => data.checkInTime ?? data.checkOutTime, { path: ["checkInTime"], message: "Provide a check-in time, a check-out time, or both" });
+// No ordering check between checkInTime and checkOutTime: shifts can cross midnight, so a check-out
+// time that is numerically earlier than the check-in time (e.g. in 13:00, out 01:00) is still valid —
+// it just means check-out fell on the next calendar day. See decideAttendanceRequest for how that's resolved.
 
 export const decideAttendanceRequestSchema = z.object({
   decision: z.enum(["approved", "rejected"]),

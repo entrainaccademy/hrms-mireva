@@ -106,8 +106,14 @@ export default function PayslipsPage() {
                 <TableRow key={payslip._id} className="h-16 even:bg-muted/20">
                   {admin && (
                     <TableCell className="pl-5">
-                      <span className="font-semibold">{payslip.employee.firstName} {payslip.employee.lastName}</span>
-                      <span className="block text-xs text-muted-foreground">{payslip.employee.employeeId}</span>
+                      {payslip.employee ? (
+                        <>
+                          <span className="font-semibold">{payslip.employee.firstName} {payslip.employee.lastName}</span>
+                          <span className="block text-xs text-muted-foreground">{payslip.employee.employeeId}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground italic">Deleted employee</span>
+                      )}
                     </TableCell>
                   )}
                   <TableCell className={admin ? undefined : "pl-5"}>{MONTHS[payslip.month - 1]} {payslip.year}</TableCell>
@@ -119,7 +125,7 @@ export default function PayslipsPage() {
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="outline" render={<Link href={`/payslips/${payslip._id}`} />}>View</Button>
                       {admin && payslip.status === "draft" && <Button size="sm" onClick={() => setAction({ kind: "publish", payslip })}>Publish</Button>}
-                      {admin && payslip.status === "draft" && <Button size="icon-sm" variant="ghost" aria-label="Delete payslip" onClick={() => setAction({ kind: "delete", payslip })}><Trash2 className="size-4 text-destructive" /></Button>}
+                      {admin && (payslip.status === "draft" || !payslip.employee) && <Button size="icon-sm" variant="ghost" aria-label="Delete payslip" onClick={() => setAction({ kind: "delete", payslip })}><Trash2 className="size-4 text-destructive" /></Button>}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -172,7 +178,9 @@ export default function PayslipsPage() {
             <DialogDescription>
               {action?.kind === "publish"
                 ? "Once published, this payslip becomes visible to the employee and its figures are locked."
-                : "Delete this draft payslip permanently? It can be regenerated later."}
+                : action?.payslip.employee
+                  ? "Delete this draft payslip permanently? It can be regenerated later."
+                  : "This payslip's employee was permanently deleted, so it can never be regenerated or viewed by anyone. Delete this leftover record permanently?"}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

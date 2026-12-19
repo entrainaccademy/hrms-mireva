@@ -27,7 +27,6 @@ export function AttendanceRequestDialog({ open, onOpenChange, onSaved }: { open:
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form.checkInTime && !form.checkOutTime) { toast.error("Fill in whichever time you forgot to punch"); return; }
-    if (form.checkInTime && form.checkOutTime && form.checkOutTime <= form.checkInTime) { toast.error("Check-out time must be after check-in time"); return; }
     setBusy(true);
     try {
       await apiFetch("/attendance/requests", {

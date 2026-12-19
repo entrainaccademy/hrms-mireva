@@ -130,7 +130,7 @@ export async function getPayslip(req: Request, res: Response) {
     return;
   }
   const admin = isPayrollAdmin(req.auth?.permissions);
-  const ownsIt = payslip.employee._id.toString() === req.auth!.employeeId;
+  const ownsIt = !!payslip.employee && payslip.employee._id.toString() === req.auth!.employeeId;
   if (!admin && !ownsIt) {
     res.status(403).json({ message: "Insufficient permissions" });
     return;
@@ -153,8 +153,8 @@ export async function getPayslipPdf(req: Request, res: Response) {
     return;
   }
   const admin = isPayrollAdmin(req.auth?.permissions);
-  const employee = payslip.employee as unknown as { _id: { toString(): string }; firstName: string; lastName: string; employeeId: string; designation?: { title?: string } | null };
-  const ownsIt = employee._id.toString() === req.auth!.employeeId;
+  const employee = payslip.employee as unknown as { _id: { toString(): string }; firstName: string; lastName: string; employeeId: string; designation?: { title?: string } | null } | null;
+  const ownsIt = !!employee && employee._id.toString() === req.auth!.employeeId;
   if (!admin && !ownsIt) {
     res.status(403).json({ message: "Insufficient permissions" });
     return;
@@ -174,8 +174,8 @@ export async function getPayslipPdf(req: Request, res: Response) {
   doc.moveDown(1.5);
 
   doc.fillColor("#000").fontSize(11);
-  doc.text(`Employee: ${employee.firstName} ${employee.lastName} (${employee.employeeId})`);
-  if (employee.designation?.title) doc.text(`Designation: ${employee.designation.title}`);
+  doc.text(employee ? `Employee: ${employee.firstName} ${employee.lastName} (${employee.employeeId})` : "Employee: Deleted employee");
+  if (employee?.designation?.title) doc.text(`Designation: ${employee.designation.title}`);
   doc.text(`Status: ${payslip.status}`);
   doc.moveDown(1);
 
@@ -228,8 +228,13 @@ export async function deletePayslip(req: Request, res: Response) {
     return;
   }
   if (payslip.status === "published") {
-    res.status(409).json({ message: "Published payslips cannot be deleted" });
-    return;
+    const employeeExists = await Employee.exists({ _id: payslip.employee });
+    if (employeeExists) {
+      res.status(409).json({ message: "Published payslips cannot be deleted" });
+      return;
+    }
+    // The employee this payslip belonged to has since been permanently deleted, so it can
+    // never be viewed, regenerated, or matched to anyone again — safe to clean up.
   }
   await payslip.deleteOne();
   res.json({ message: "Payslip deleted" });

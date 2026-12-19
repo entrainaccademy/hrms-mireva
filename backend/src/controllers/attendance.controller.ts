@@ -200,7 +200,13 @@ export async function decideAttendanceRequest(req: Request, res: Response) {
     const existing = await Attendance.findOne({ employee: attendanceRequest.employee, date: attendanceRequest.date });
     const update: Record<string, unknown> = {};
     if (attendanceRequest.checkInTime) update.checkIn = { at: istTimeToUtc(attendanceRequest.date, attendanceRequest.checkInTime), source: "manual" };
-    if (attendanceRequest.checkOutTime) update.checkOut = { at: istTimeToUtc(attendanceRequest.date, attendanceRequest.checkOutTime), source: "manual" };
+    if (attendanceRequest.checkOutTime) {
+      // A check-out time that is numerically <= the check-in time means the shift crossed midnight
+      // (e.g. in 13:00, out 01:00) — resolve it to the next calendar day so working hours come out positive.
+      const crossesMidnight = !!attendanceRequest.checkInTime && attendanceRequest.checkOutTime <= attendanceRequest.checkInTime;
+      const checkOutDate = crossesMidnight ? new Date(attendanceRequest.date.getTime() + 86_400_000) : attendanceRequest.date;
+      update.checkOut = { at: istTimeToUtc(checkOutDate, attendanceRequest.checkOutTime), source: "manual" };
+    }
 
     const attendance = existing
       ? await Attendance.findByIdAndUpdate(existing._id, update, { new: true, runValidators: true })
