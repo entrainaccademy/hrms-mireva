@@ -186,7 +186,7 @@ export default function AddEmployeePage() {
                 <div className="flex flex-col gap-2"><Label htmlFor="firstName">First name *</Label><Input id="firstName" required value={form.firstName} onChange={(event) => update("firstName", event.target.value)} /></div>
                 <div className="flex flex-col gap-2"><Label htmlFor="lastName">Last name (optional)</Label><Input id="lastName" value={form.lastName} onChange={(event) => update("lastName", event.target.value)} /></div>
                 <div className="flex flex-col gap-2"><Label htmlFor="email">Email</Label><Input id="email" type="email" required autoComplete="email" value={form.email} onChange={(event) => update("email", event.target.value)} /></div>
-                <div className="flex flex-col gap-2"><Label htmlFor="phone">Phone *</Label><Input id="phone" type="tel" required value={form.phone} onChange={(event) => update("phone", event.target.value)} /></div>
+                <div className="flex flex-col gap-2"><Label htmlFor="phone">Phone *</Label><Input id="phone" type="tel" required inputMode="numeric" pattern="\d{10}" title="Phone number must be 10 digits" maxLength={10} value={form.phone} onChange={(event) => update("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} /></div>
                 <div className="flex flex-col gap-2"><Label htmlFor="dateOfBirth">Date of birth</Label><Input id="dateOfBirth" type="date" value={form.dateOfBirth} onChange={(event) => update("dateOfBirth", event.target.value)} /></div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="gender">Gender</Label>

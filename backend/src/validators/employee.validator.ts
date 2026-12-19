@@ -7,7 +7,7 @@ const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
 const emergencyContactSchema = z.object({
   name: z.string().trim().min(1),
   relationship: z.string().trim().min(1),
-  phone: z.string().trim().min(1),
+  phone: z.string().trim().regex(/^\d{10}$/, "Phone number must be 10 digits"),
 });
 
 const bankDetailsSchema = z.object({
@@ -34,7 +34,7 @@ export const createEmployeeSchema = z.object({
   firstName: z.string().trim().min(1),
   lastName: z.string().trim().default(""),
   email: z.string().trim().toLowerCase().email(),
-  phone: z.string().trim().min(1),
+  phone: z.string().trim().regex(/^\d{10}$/, "Phone number must be 10 digits"),
   password: z.string().min(8),
   role: z.enum(ROLES).default("manager"),
   designation: objectId.optional(),

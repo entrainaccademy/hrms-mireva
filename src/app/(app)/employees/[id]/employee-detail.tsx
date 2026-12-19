@@ -386,8 +386,13 @@ function ProfileForm({
             <Field label="Phone">
               <Input
                 required
+                type="tel"
+                inputMode="numeric"
+                pattern="\d{10}"
+                title="Phone number must be 10 digits"
+                maxLength={10}
                 value={form.phone}
-                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value.replace(/\D/g, "").slice(0, 10) }))}
               />
             </Field>
           </div>
@@ -662,7 +667,15 @@ function EmergencyContactForm({ employee, onSaved }: { employee: Employee; onSav
             </Field>
           </div>
           <Field label="Phone">
-            <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+            <Input
+              type="tel"
+              inputMode="numeric"
+              pattern="\d{10}"
+              title="Phone number must be 10 digits"
+              maxLength={10}
+              value={form.phone}
+              onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value.replace(/\D/g, "").slice(0, 10) }))}
+            />
           </Field>
           <SaveBar submitting={submitting} />
         </form>
