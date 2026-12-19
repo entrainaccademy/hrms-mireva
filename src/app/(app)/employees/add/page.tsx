@@ -144,7 +144,7 @@ export default function AddEmployeePage() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="icon" render={<Link href="/employees" aria-label="Back to employees" />}><ArrowLeft /></Button>
+        <Button variant="ghost" size="icon" nativeButton={false} render={<Link href="/employees" aria-label="Back to employees" />}><ArrowLeft /></Button>
         <h1 className="text-2xl font-semibold tracking-tight">Add employee</h1>
       </div>
 
@@ -295,7 +295,7 @@ export default function AddEmployeePage() {
 
           </div>
           <div className="flex flex-wrap justify-between gap-3 border-t bg-muted/50 px-5 py-4 sm:px-8">
-            <Button variant="outline" type="button" render={<Link href="/employees" />}>Cancel</Button>
+            <Button variant="outline" nativeButton={false} render={<Link href="/employees" />}>Cancel</Button>
             <div className="flex gap-3">
               {activeSection !== "basic" && <Button variant="outline" type="button" onClick={() => setActiveSection(sections[sections.findIndex((section) => section.id === activeSection) - 1].id)}>Back</Button>}
               {activeSection !== sections[sections.length - 1].id ? <Button type="button" onClick={goNext}>Next</Button> : <Button type="submit" disabled={submitting}>{submitting && <Loader2 className="size-4 animate-spin" />}{submitting ? "Saving..." : "Save employee"}</Button>}

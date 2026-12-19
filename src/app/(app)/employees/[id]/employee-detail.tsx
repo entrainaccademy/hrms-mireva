@@ -673,7 +673,7 @@ function EmergencyContactForm({ employee, onSaved }: { employee: Employee; onSav
 
 function SalaryStructureForm({ employee, onSaved }: { employee: Employee; onSaved: () => void }) {
   const { data: componentsData, loading: componentsLoading } = useApi<{ salaryComponents: SalaryComponent[] }>("/payroll/components");
-  const components = (componentsData?.salaryComponents ?? []).filter((item) => item.isActive);
+  const components = (componentsData?.salaryComponents ?? []).filter((item) => item.isActive && item.name.trim().toLowerCase() !== "lop");
   const earningComponents = components.filter((item) => item.category === "earning");
   const deductionComponents = components.filter((item) => item.category === "deduction");
 

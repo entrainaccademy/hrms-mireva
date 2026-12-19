@@ -83,7 +83,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <AppSidebar />
             </Suspense>
           </div>
-          <SidebarInset className="bg-background">
+          <SidebarInset className="min-w-0 bg-background">
             <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-4 print:hidden">
               <SidebarTrigger />
               <Separator orientation="vertical" className="h-4" />
@@ -94,7 +94,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <HeaderNotifications />
               </Suspense>
             </header>
-            <div className="flex flex-1 flex-col gap-6 p-4 sm:p-5 print:gap-0 print:p-0">{children}</div>
+            <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-5 print:gap-0 print:p-0">{children}</div>
           </SidebarInset>
         </SidebarProvider>
       </div>

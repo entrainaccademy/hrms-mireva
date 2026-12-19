@@ -70,12 +70,12 @@ export default function PayslipsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">{admin ? "Payslips" : "My payslips"}</h1>
         {admin && <Button onClick={() => { const now = new Date(); setForm((f) => ({ ...f, month: String(now.getMonth() + 1), year: String(now.getFullYear()) })); setGenerateOpen(true); }} disabled={employees.length === 0}><Plus /> Generate payslip</Button>}
       </div>
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="max-w-full overflow-x-auto rounded-xl border bg-card shadow-sm">
         <Table className="min-w-[900px]">
           <TableHeader className="bg-muted">
             <TableRow>
@@ -123,7 +123,7 @@ export default function PayslipsPage() {
                   <TableCell><Badge variant="outline" className={`capitalize ${payslip.status === "published" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{payslip.status}</Badge></TableCell>
                   <TableCell className="pr-5 text-right">
                     <div className="flex justify-end gap-2">
-                      <Button size="sm" variant="outline" render={<Link href={`/payslips/${payslip._id}`} />}>View</Button>
+                      <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/payslips/${payslip._id}`} />}>View</Button>
                       {admin && payslip.status === "draft" && <Button size="sm" onClick={() => setAction({ kind: "publish", payslip })}>Publish</Button>}
                       {admin && (payslip.status === "draft" || !payslip.employee) && <Button size="icon-sm" variant="ghost" aria-label="Delete payslip" onClick={() => setAction({ kind: "delete", payslip })}><Trash2 className="size-4 text-destructive" /></Button>}
                     </div>

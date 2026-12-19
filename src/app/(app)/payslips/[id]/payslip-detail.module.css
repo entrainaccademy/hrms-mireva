@@ -1,0 +1,85 @@
+.sheet {
+  width: 100%;
+  max-width: 1050px;
+  margin: 0 auto;
+  padding: 24px;
+  background: #fff;
+  color: #241f1b;
+  box-shadow: 0 12px 35px #33231a1a;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.document { border: 1px solid #8b8580; }
+.documentHeader {
+  min-height: 112px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 0 0 16px;
+}
+.brand { display: flex; align-items: center; gap: 14px; }
+.logo { width: 62px; height: auto; }
+.payslipTitle { background: #705243; color: #fff; padding: 13px 24px; font-size: 22px; font-weight: bold; }
+.infoGrid { display: grid; grid-template-columns: 45% 55%; border-top: 1px solid #8b8580; border-bottom: 1px solid #8b8580; font-size: 13px; }
+.employeeInfo { border-right: 1px solid #8b8580; }
+.lightHeading { display: block; background: #c8aa9b; color: #231a16; font-size: 11px; font-weight: 700; text-align: center; padding: 5px 3px; border-bottom: 1px solid #8b8580; }
+.infoLine { padding: 6px 10px; border-bottom: 1px solid #bcb5b0; min-height: 32px; overflow-wrap: anywhere; }
+.infoLine:last-child { border-bottom: 0; }
+.payInfo { display: flex; flex-direction: column; }
+.payInfoRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1; }
+.payInfoRow:first-child { border-bottom: 1px solid #8b8580; }
+.payInfoRow > div { display: flex; flex-direction: column; min-width: 0; text-align: center; border-right: 1px solid #bcb5b0; }
+.payInfoRow > div:last-child { border-right: 0; }
+.payInfoRow span:last-child { padding: 9px 4px; overflow-wrap: anywhere; font-size: 12px; }
+.table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.table th, .table td { border-right: 1px solid #ada39c; border-bottom: 1px solid #bcb5b0; padding: 6px 10px; height: 32px; }
+.table tr > *:last-child { border-right: 0; }
+.table tbody th { text-align: left; font-weight: 500; }
+.table td:not(.money) { text-align: center; }
+.table .darkRow th { background: #705243; color: #fff; text-align: left; font-weight: 700; }
+.table .darkRow th:not(:first-child) { text-align: center; }
+.labelColumn { width: 45%; }
+.hoursColumn { width: 16.5%; }
+.rateColumn { width: 17.5%; }
+.amountColumn { width: 21%; }
+.money { text-align: right; background: #e7d6ce; font-variant-numeric: tabular-nums; }
+.table .totalRow th, .table .totalRow td { background: #705243; color: #fff; border-color: #705243; font-weight: 700; }
+.table .totalRow th { text-align: right; padding-right: 16px; }
+.table .empty { text-align: left; color: #6d615b; }
+.deductionsTable { margin-top: 20px; }
+.deductionsTable .darkRow th:last-child { text-align: center; }
+.netPay { display: flex; align-items: center; justify-content: space-between; width: 40%; margin: 14px 0 0 auto; padding: 8px 14px; background: #705243; color: #fff; font-size: 16px; font-weight: 700; }
+.netPay strong { font-size: 22px; }
+.footer { text-align: center; padding: 16px 8px 14px; font-size: 11px; font-style: italic; line-height: 1.6; }
+@media (max-width: 700px) {
+  .sheet { padding: 10px; }
+  .documentHeader { min-height: 90px; }
+  .logo { width: 48px; }
+  .payslipTitle { font-size: 16px; padding: 10px 12px; }
+  .infoGrid { grid-template-columns: 1fr; }
+  .employeeInfo { border-right: 0; border-bottom: 1px solid #8b8580; }
+  .infoLine { min-height: 28px; padding: 5px 7px; }
+  .payInfoRow span:last-child { padding: 7px 3px; font-size: 10px; }
+  .lightHeading { font-size: 9px; }
+  .table { font-size: 10px; }
+  .table th, .table td { padding: 5px 4px; height: 28px; overflow-wrap: anywhere; }
+  .netPay { width: 65%; font-size: 12px; }
+  .netPay strong { font-size: 16px; }
+}
+@page { size: A4; margin: 0; }
+@media print {
+  .sheet { width: 210mm; max-width: none; min-height: 296mm; padding: 12mm; box-shadow: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .document { min-height: 272mm; display: flex; flex-direction: column; }
+  .documentHeader { min-height: 100px; }
+  .logo { width: 60px; }
+  .payslipTitle { font-size: 19px; padding: 13px 20px; }
+  .infoGrid, .table { font-size: 10px; }
+  .infoLine { min-height: 28px; padding: 5px 7px; }
+  .lightHeading { font-size: 9px; padding: 5px 2px; }
+  .payInfoRow span:last-child { font-size: 9px; padding: 9px 3px; }
+  .table th, .table td { height: 29px; padding: 5px 7px; }
+  .deductionsTable { margin-top: 20px; }
+  .netPay { margin-top: 16px; padding: 8px 12px; font-size: 12px; }
+  .netPay strong { font-size: 19px; }
+  .footer { margin-top: auto; padding: 22px 8px 16px; font-size: 9px; }
+  .table tr { break-inside: avoid; }
+}

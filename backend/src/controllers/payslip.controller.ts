@@ -1,5 +1,7 @@
 import type { Request, Response } from "express";
 import PDFDocument from "pdfkit";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { Employee } from "../models/employee.model";
 import { LeaveRequest } from "../models/leave-request.model";
 import { LeaveType } from "../models/leave-type.model";
@@ -66,7 +68,10 @@ export async function generatePayslip(req: Request, res: Response) {
     .filter((item) => (item.component as unknown as { category: string }).category === "earning")
     .map((item) => ({ name: (item.component as unknown as { name: string }).name, amount: item.amount }));
   const deductions = employee.salaryStructure
-    .filter((item) => (item.component as unknown as { category: string }).category === "deduction")
+    .filter((item) => {
+      const component = item.component as unknown as { category: string; name: string };
+      return component.category === "deduction" && component.name.trim().toLowerCase() !== "lop";
+    })
     .map((item) => ({ name: (item.component as unknown as { name: string }).name, amount: item.amount }));
 
   const grossEarnings = round2(earnings.reduce((sum, item) => sum + item.amount, 0));
@@ -145,7 +150,7 @@ export async function getPayslip(req: Request, res: Response) {
 export async function getPayslipPdf(req: Request, res: Response) {
   const payslip = await Payslip.findById(req.params.id).populate({
     path: "employee",
-    select: "firstName lastName employeeId designation",
+    select: "firstName lastName employeeId email designation bankDetails",
     populate: [{ path: "designation", select: "title" }],
   });
   if (!payslip) {
@@ -153,7 +158,7 @@ export async function getPayslipPdf(req: Request, res: Response) {
     return;
   }
   const admin = isPayrollAdmin(req.auth?.permissions);
-  const employee = payslip.employee as unknown as { _id: { toString(): string }; firstName: string; lastName: string; employeeId: string; designation?: { title?: string } | null } | null;
+  const employee = payslip.employee as unknown as { _id: { toString(): string }; firstName: string; lastName: string; employeeId: string; email?: string; designation?: { title?: string } | null; bankDetails?: { bankName?: string; accountNumber?: string } } | null;
   const ownsIt = !!employee && employee._id.toString() === req.auth!.employeeId;
   if (!admin && !ownsIt) {
     res.status(403).json({ message: "Insufficient permissions" });
@@ -164,37 +169,82 @@ export async function getPayslipPdf(req: Request, res: Response) {
     return;
   }
 
-  const doc = new PDFDocument({ size: "A4", margin: 50 });
+  const doc = new PDFDocument({ size: "A4", margin: 0, autoFirstPage: false });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="payslip-${MONTH_NAMES[payslip.month - 1]}-${payslip.year}.pdf"`);
   doc.pipe(res);
 
-  doc.fontSize(18).text("Mireva HRMS", { continued: false });
-  doc.fontSize(11).fillColor("#555").text(`Payslip for ${MONTH_NAMES[payslip.month - 1]} ${payslip.year}`);
-  doc.moveDown(1.5);
+  const brown = "#705243";
+  const rose = "#c8aa9b";
+  const pale = "#e7d6ce";
+  const left = 42;
+  const width = 511;
+  const right = left + width;
+  const line = (y: number) => doc.strokeColor("#bcb5b0").lineWidth(0.5).moveTo(left, y).lineTo(right, y).stroke();
+  const text = (value: string, x: number, y: number, w: number, align: "left" | "center" | "right" = "left", bold = false, size = 9) => {
+    doc.fillColor("#241f1b").font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(size).text(value, x, y, { width: w, align, lineBreak: false });
+  };
+  const band = (label: string, y: number, h = 23) => {
+    doc.rect(left, y, width, h).fill(brown);
+    doc.fillColor("#fff").font("Helvetica-Bold").fontSize(9).text(label, left + 8, y + 7, { width: width - 16 });
+    return y + h;
+  };
+  const rows = [
+    ...payslip.deductions.map((item) => ({ name: item.name, amount: item.amount })),
+    ...(payslip.lopDays > 0 || payslip.lopAmount > 0 ? [{ name: `Loss of Pay (${payslip.lopDays} day${payslip.lopDays === 1 ? "" : "s"})`, amount: payslip.lopAmount }] : []),
+  ];
+  doc.addPage();
+  doc.rect(left, 42, width, 754).strokeColor("#8b8580").lineWidth(0.8).stroke();
+  const logoPath = path.resolve(__dirname, "../../../public/logo.png");
+  if (existsSync(logoPath)) doc.image(logoPath, left + 12, 54, { width: 52 });
+  else text("MIREVA", left + 12, 65, 120, "left", true, 18);
+  doc.rect(right - 116, 54, 116, 42).fill(brown);
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(17).text("PAYSLIP", right - 108, 66, { width: 100, align: "center" });
 
-  doc.fillColor("#000").fontSize(11);
-  doc.text(employee ? `Employee: ${employee.firstName} ${employee.lastName} (${employee.employeeId})` : "Employee: Deleted employee");
-  if (employee?.designation?.title) doc.text(`Designation: ${employee.designation.title}`);
-  doc.text(`Status: ${payslip.status}`);
-  doc.moveDown(1);
-
-  doc.fontSize(13).text("Earnings");
-  doc.moveDown(0.3);
-  doc.fontSize(10).fillColor("#333");
-  for (const item of payslip.earnings) doc.text(`${item.name}: ${currency(item.amount)}`);
-  doc.fillColor("#000").fontSize(11).text(`Gross Earnings: ${currency(payslip.grossEarnings)}`);
-  doc.moveDown(1);
-
-  doc.fontSize(13).text("Deductions");
-  doc.moveDown(0.3);
-  doc.fontSize(10).fillColor("#333");
-  for (const item of payslip.deductions) doc.text(`${item.name}: ${currency(item.amount)}`);
-  doc.text(`Loss of Pay (${payslip.lopDays} day${payslip.lopDays === 1 ? "" : "s"}): ${currency(payslip.lopAmount)}`);
-  doc.fillColor("#000").fontSize(11).text(`Total Deductions: ${currency(payslip.totalDeductions)}`);
-  doc.moveDown(1.5);
-
-  doc.fontSize(14).text(`Net Pay: ${currency(payslip.netPay)}`);
+  let y = 134;
+  const infoWidth = 230;
+  const cols = [94, 91, 96];
+  doc.rect(left, y, width, 20).fill(rose);
+  text("EMPLOYEE INFORMATION", left, y + 5, infoWidth, "center", true, 8);
+  for (const [index, heading] of ["PAY PERIOD", "PAY TYPE", "PAYMENT METHOD"].entries()) {
+    text(heading, left + infoWidth + cols.slice(0, index).reduce((a, b) => a + b, 0), y + 5, cols[index], "center", true, 8);
+  }
+  y += 20;
+  const fields = [
+    `Name: ${employee ? `${employee.firstName} ${employee.lastName}` : "Deleted employee"}`,
+    `Position: ${employee?.designation?.title ?? "-"}`,
+    `Employee ID: ${employee?.employeeId ?? "-"}`,
+    `Email: ${employee?.email ?? "-"}`,
+  ];
+  for (const field of fields) { text(field, left + 7, y + 6, infoWidth - 14); y += 26; line(y); }
+  const infoTop = 154;
+  text(`${MONTH_NAMES[payslip.month - 1]} ${payslip.year}`, left + infoWidth, infoTop + 17, cols[0], "center");
+  text("MONTHLY", left + infoWidth + cols[0], infoTop + 17, cols[1], "center");
+  text(employee?.bankDetails?.bankName ? "Bank transfer" : "-", right - cols[2], infoTop + 17, cols[2], "center");
+  doc.rect(left + infoWidth, infoTop + 52, width - infoWidth, 20).fill(rose);
+  ["PAYROLL #", "ACCOUNT NUMBER", "BANK"].forEach((heading, index) => text(heading, left + infoWidth + cols.slice(0, index).reduce((a, b) => a + b, 0), infoTop + 57, cols[index], "center", true, 8));
+  text(employee?.employeeId ?? "-", left + infoWidth, infoTop + 82, cols[0], "center");
+  text(employee?.bankDetails?.accountNumber ? `**** ${employee.bankDetails.accountNumber.slice(-4)}` : "-", left + infoWidth + cols[0], infoTop + 82, cols[1], "center");
+  text(employee?.bankDetails?.bankName ?? "-", right - cols[2], infoTop + 82, cols[2], "center");
+  y = band("EARNINGS", y);
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(9).text("HOURS", left + 278, y - 16, { width: 60, align: "center" }).text("RATE", left + 350, y - 16, { width: 55, align: "center" }).text("AMOUNT", right - 104, y - 16, { width: 96, align: "center" });
+  for (const item of payslip.earnings) {
+    text(item.name, left + 7, y + 6, 265); text("-", left + 278, y + 6, 60, "center"); text("-", left + 350, y + 6, 55, "center");
+    doc.rect(right - 108, y, 108, 25).fill(pale); text(currency(item.amount), right - 104, y + 6, 98, "right"); y += 25; line(y);
+  }
+  y = band("GROSS PAY", y);
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(9).text(currency(payslip.grossEarnings), right - 115, y - 16, { width: 107, align: "right" });
+  y += 18;
+  y = band("DEDUCTIONS", y);
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(9).text("AMOUNT", right - 105, y - 16, { width: 97, align: "center" });
+  for (const item of rows) { text(item.name, left + 7, y + 6, 380); doc.rect(right - 108, y, 108, 25).fill(pale); text(currency(item.amount), right - 104, y + 6, 98, "right"); y += 25; line(y); }
+  y = band("TOTAL DEDUCTIONS", y);
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(9).text(currency(payslip.totalDeductions), right - 115, y - 16, { width: 107, align: "right" });
+  y += 15;
+  doc.rect(right - 205, y, 205, 32).fill(brown);
+  doc.fillColor("#fff").font("Helvetica-Bold").fontSize(9).text("NET PAY", right - 196, y + 11);
+  doc.fontSize(14).text(currency(payslip.netPay), right - 116, y + 8, { width: 106, align: "right" });
+  text(`Payslip for ${MONTH_NAMES[payslip.month - 1]} ${payslip.year} - ${payslip.status}`, left + 15, 758, width - 30, "center", false, 8);
 
   doc.end();
 }

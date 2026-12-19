@@ -95,7 +95,7 @@ export default function EmployeesPage() {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">All employees</h1>
         </div>
-        <Button render={<Link href="/employees/add" />}>
+        <Button nativeButton={false} render={<Link href="/employees/add" />}>
           <Plus /> Add employee
         </Button>
       </div>
