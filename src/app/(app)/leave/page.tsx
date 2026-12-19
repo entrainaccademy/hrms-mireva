@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarDays, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
@@ -44,6 +44,11 @@ export default function LeavePage() {
   const requests = requestsData?.leaveRequests ?? [];
   const refresh = () => { reloadRequests(); reloadTypes(); };
   const failure = (error: unknown, fallback: string) => toast.error(error instanceof ApiError ? error.message : fallback);
+
+  useEffect(() => {
+    window.addEventListener("mireva:leave-updated", reloadRequests);
+    return () => window.removeEventListener("mireva:leave-updated", reloadRequests);
+  }, [reloadRequests]);
 
   async function submitType(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true);

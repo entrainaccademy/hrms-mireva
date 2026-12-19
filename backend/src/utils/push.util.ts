@@ -2,6 +2,7 @@ import { DeviceToken } from "../models/device-token.model";
 import { AccessRole } from "../models/access-role.model";
 import { Employee } from "../models/employee.model";
 import { SYSTEM_PERMISSIONS, type Permission } from "../types/permissions";
+import { emitToEmployees } from "../realtime/socket";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const CHUNK_SIZE = 100;
@@ -44,4 +45,10 @@ export async function sendPushToEmployees(employeeIds: string[], notification: {
       // Push delivery is best-effort; failures here must never break the triggering action.
     }
   }
+}
+
+/** Notifies employees on every live channel: the mobile app's Expo push, and the web app's Socket.IO `notification:new` event. */
+export async function notifyEmployees(employeeIds: string[], notification: { title: string; body: string; data?: Record<string, unknown> }): Promise<void> {
+  emitToEmployees(employeeIds, "notification:new", notification);
+  await sendPushToEmployees(employeeIds, notification);
 }

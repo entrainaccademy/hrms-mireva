@@ -6,7 +6,8 @@ import { Workplace, type WorkplaceDoc } from "../models/workplace.model";
 import { Employee } from "../models/employee.model";
 import { Shift, type ShiftDoc } from "../models/shift.model";
 import { distanceMeters } from "../utils/geo.util";
-import { findEmployeeIdsWithPermission, sendPushToEmployees } from "../utils/push.util";
+import { findEmployeeIdsWithPermission, notifyEmployees } from "../utils/push.util";
+import { emitToEmployee, emitToPermission } from "../realtime/socket";
 
 const REQUEST_WINDOW_DAYS = 7;
 const isAttendanceAdmin = (permissions?: readonly string[]) => !!permissions?.includes("MANAGE_ATTENDANCE");
@@ -87,6 +88,8 @@ export async function checkIn(req: Request, res: Response) {
     : await Attendance.create({ employee: employeeId, date, checkIn, isLate, ...shiftFields });
 
   res.status(201).json({ attendance });
+  emitToEmployee(employeeId, "attendance:updated", { action: "check-in", attendance });
+  emitToPermission("MANAGE_ATTENDANCE", "attendance:updated", { action: "check-in", attendance });
 }
 
 export async function checkOut(req: Request, res: Response) {
@@ -123,6 +126,8 @@ export async function checkOut(req: Request, res: Response) {
   await attendance.save();
 
   res.json({ attendance });
+  emitToEmployee(employeeId, "attendance:updated", { action: "check-out", attendance });
+  emitToPermission("MANAGE_ATTENDANCE", "attendance:updated", { action: "check-out", attendance });
 }
 
 export async function createAttendanceRequest(req: Request, res: Response) {
@@ -156,8 +161,10 @@ export async function createAttendanceRequest(req: Request, res: Response) {
   const attendanceRequest = await AttendanceRequest.create({ employee: employeeId, date, checkInTime, checkOutTime, reason });
   res.status(201).json({ attendanceRequest });
 
+  emitToEmployee(employeeId, "attendance:updated", { action: "request-created", attendanceRequest });
+  emitToPermission("MANAGE_ATTENDANCE", "attendance:updated", { action: "request-created", attendanceRequest });
   findEmployeeIdsWithPermission("MANAGE_ATTENDANCE")
-    .then((approverIds) => sendPushToEmployees(approverIds.filter((id) => id !== employeeId), {
+    .then((approverIds) => notifyEmployees(approverIds.filter((id) => id !== employeeId), {
       title: "Attendance correction request",
       body: `${employee.firstName} ${employee.lastName} requested an attendance correction for ${dateLabel(date)}.`,
       data: { type: "attendance-request", attendanceRequestId: attendanceRequest._id.toString() },
@@ -212,7 +219,11 @@ export async function decideAttendanceRequest(req: Request, res: Response) {
   await attendanceRequest.save();
   res.json({ attendanceRequest });
 
-  sendPushToEmployees([attendanceRequest.employee.toString()], {
+  const employeeIdStr = attendanceRequest.employee.toString();
+  const action = attendanceRequest.status === "approved" ? "request-approved" : "request-rejected";
+  emitToEmployee(employeeIdStr, "attendance:updated", { action, attendanceRequest });
+  emitToPermission("MANAGE_ATTENDANCE", "attendance:updated", { action, attendanceRequest });
+  notifyEmployees([employeeIdStr], {
     title: attendanceRequest.status === "approved" ? "Attendance request approved" : "Attendance request rejected",
     body: `Your attendance request for ${dateLabel(attendanceRequest.date)} was ${attendanceRequest.status}${reviewNote ? `: ${reviewNote}` : "."}`,
     data: { type: "attendance-request-decision", attendanceRequestId: attendanceRequest._id.toString() },
@@ -236,6 +247,9 @@ export async function cancelAttendanceRequest(req: Request, res: Response) {
   attendanceRequest.status = "cancelled";
   await attendanceRequest.save();
   res.json({ attendanceRequest });
+
+  emitToEmployee(req.auth!.employeeId, "attendance:updated", { action: "request-cancelled", attendanceRequest });
+  emitToPermission("MANAGE_ATTENDANCE", "attendance:updated", { action: "request-cancelled", attendanceRequest });
 }
 
 export async function getMyAttendance(req: Request, res: Response) {
@@ -297,4 +311,8 @@ export async function correctAttendance(req: Request, res: Response) {
   }
   await attendance.save();
   res.json({ attendance });
+
+  const employeeIdStr = attendance.employee.toString();
+  emitToEmployee(employeeIdStr, "attendance:updated", { action: "corrected", attendance });
+  emitToPermission("MANAGE_ATTENDANCE", "attendance:updated", { action: "corrected", attendance });
 }

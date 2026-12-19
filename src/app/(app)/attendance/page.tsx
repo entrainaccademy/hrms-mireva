@@ -57,6 +57,12 @@ function MyAttendance() {
     startTransition(() => setToday(todayStr()));
   }, []);
 
+  useEffect(() => {
+    function onUpdated() { reload(); reloadRequests(); }
+    window.addEventListener("mireva:attendance-updated", onUpdated);
+    return () => window.removeEventListener("mireva:attendance-updated", onUpdated);
+  }, [reload, reloadRequests]);
+
   const records = data?.attendance ?? [];
   const requests = requestsData?.attendanceRequests ?? [];
   const todayRecord = records.find((record) => record.date.slice(0, 10) === today);
@@ -213,6 +219,13 @@ function AdminAttendance() {
   const { data: designationsData } = useApi<{ designations: Designation[] }>(section === "daily" ? "/designations" : null);
   const { data: requestsData, loading: requestsLoading, error: requestsError, reload: reloadRequests } = useApi<{ attendanceRequests: AttendanceRequest[] }>(section === "requests" ? `/attendance/requests?${requestParams}` : null);
   const { data: workplacesData, loading: workplacesLoading, error: workplacesError, reload: reloadWorkplaces } = useApi<{ workplaces: Workplace[] }>(section === "location" ? "/attendance/workplaces" : null);
+
+  useEffect(() => {
+    function onUpdated() { reload(); reloadRequests(); }
+    window.addEventListener("mireva:attendance-updated", onUpdated);
+    return () => window.removeEventListener("mireva:attendance-updated", onUpdated);
+  }, [reload, reloadRequests]);
+
   const records = data?.attendance ?? [];
   const attendanceRequests = requestsData?.attendanceRequests ?? [];
   const workplaces = workplacesData?.workplaces ?? [];

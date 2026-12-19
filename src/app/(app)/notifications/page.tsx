@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Cake, CalendarDays, CheckCheck, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,6 +26,11 @@ export default function NotificationsPage() {
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const notifications = (data?.notifications ?? []).filter((item) => filter === "all" || !item.read);
+
+  useEffect(() => {
+    window.addEventListener("mireva:notifications-updated", reload);
+    return () => window.removeEventListener("mireva:notifications-updated", reload);
+  }, [reload]);
 
   async function markRead(item: Notification) {
     if (item.read) { router.push(item.href); return; }

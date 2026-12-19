@@ -3,7 +3,8 @@ import { Types } from "mongoose";
 import { Employee } from "../models/employee.model";
 import { LeaveRequest } from "../models/leave-request.model";
 import { LeaveType } from "../models/leave-type.model";
-import { findEmployeeIdsWithPermission, sendPushToEmployees } from "../utils/push.util";
+import { findEmployeeIdsWithPermission, notifyEmployees } from "../utils/push.util";
+import { emitToEmployee, emitToPermission } from "../realtime/socket";
 
 const isAdmin = (permissions?: readonly string[]) => !!permissions?.includes("APPROVE_LEAVE");
 const dayMs = 24 * 60 * 60 * 1000;
@@ -78,8 +79,10 @@ export async function createLeaveRequest(req: Request, res: Response) {
   const leaveRequest = await LeaveRequest.create({ employee: employeeId, leaveType: leaveType._id, startDate, endDate, startSession: req.body.startSession, endSession: req.body.endSession, days, reason: req.body.reason });
   res.status(201).json({ leaveRequest });
 
+  emitToEmployee(employeeId, "leave:updated", { action: "created", leaveRequest });
+  emitToPermission("APPROVE_LEAVE", "leave:updated", { action: "created", leaveRequest });
   findEmployeeIdsWithPermission("APPROVE_LEAVE")
-    .then((approverIds) => sendPushToEmployees(approverIds.filter((id) => id !== employeeId), {
+    .then((approverIds) => notifyEmployees(approverIds.filter((id) => id !== employeeId), {
       title: "Leave request to review",
       body: `${employee.firstName} ${employee.lastName} requested leave from ${req.body.startDate} to ${req.body.endDate}.`,
       data: { type: "leave-request", leaveRequestId: leaveRequest._id.toString() },
@@ -106,7 +109,11 @@ export async function decideLeaveRequest(req: Request, res: Response) {
   await leaveRequest.save();
   res.json({ leaveRequest });
 
-  sendPushToEmployees([leaveRequest.employee.toString()], {
+  const employeeIdStr = leaveRequest.employee.toString();
+  const action = leaveRequest.status === "approved" ? "approved" : "rejected";
+  emitToEmployee(employeeIdStr, "leave:updated", { action, leaveRequest });
+  emitToPermission("APPROVE_LEAVE", "leave:updated", { action, leaveRequest });
+  notifyEmployees([employeeIdStr], {
     title: leaveRequest.status === "approved" ? "Leave approved" : "Leave declined",
     body: `Your leave request was ${leaveRequest.status}${req.body.reviewNote ? `: ${req.body.reviewNote}` : "."}`,
     data: { type: "leave-decision", leaveRequestId: leaveRequest._id.toString() },
@@ -121,6 +128,9 @@ export async function cancelLeaveRequest(req: Request, res: Response) {
   leaveRequest.status = "cancelled";
   await leaveRequest.save();
   res.json({ leaveRequest });
+
+  emitToEmployee(req.auth!.employeeId, "leave:updated", { action: "cancelled", leaveRequest });
+  emitToPermission("APPROVE_LEAVE", "leave:updated", { action: "cancelled", leaveRequest });
 }
 
 export async function deleteLeaveRequest(req: Request, res: Response) {
@@ -128,7 +138,11 @@ export async function deleteLeaveRequest(req: Request, res: Response) {
   if (!leaveRequest) { res.status(404).json({ message: "Leave request not found" }); return; }
   if (!isAdmin(req.auth?.permissions) && leaveRequest.employee.toString() !== req.auth!.employeeId) { res.status(403).json({ message: "Insufficient permissions" }); return; }
   if (leaveRequest.status === "approved" || leaveRequest.status === "pending") { res.status(409).json({ message: "Only rejected or cancelled requests can be deleted" }); return; }
+  const employeeIdStr = leaveRequest.employee.toString();
   await leaveRequest.deleteOne();
   res.json({ message: "Leave request deleted" });
+
+  emitToEmployee(employeeIdStr, "leave:updated", { action: "deleted", leaveRequestId: leaveRequest._id.toString() });
+  emitToPermission("APPROVE_LEAVE", "leave:updated", { action: "deleted", leaveRequestId: leaveRequest._id.toString() });
 }
 

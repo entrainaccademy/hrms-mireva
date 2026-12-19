@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { ArrowUpRight, Cake, CalendarDays, Clock3, PartyPopper, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useApi } from "@/lib/use-api";
@@ -74,6 +75,16 @@ function Occasion({ item, icon: Icon }: { item: EventItem; icon: LucideIcon }) {
 
 export default function DashboardPage() {
   const { data, loading, error, reload } = useApi<DashboardSummary>("/dashboard/summary");
+
+  useEffect(() => {
+    window.addEventListener("mireva:attendance-updated", reload);
+    window.addEventListener("mireva:leave-updated", reload);
+    return () => {
+      window.removeEventListener("mireva:attendance-updated", reload);
+      window.removeEventListener("mireva:leave-updated", reload);
+    };
+  }, [reload]);
+
   const upcoming = (data?.upcomingBirthdayCount ?? 0) + (data?.upcomingAnniversaryCount ?? 0);
   const hasEvents = !!(data?.upcomingBirthdays.length || data?.upcomingAnniversaries.length);
 

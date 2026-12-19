@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "./api";
+import { connectSocket, disconnectSocket } from "./socket";
 import type { AuthEmployee } from "./types";
 
 interface AuthContextValue {
@@ -38,6 +39,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("mireva_token") : null;
+    if (!employee || !token) {
+      disconnectSocket();
+      return;
+    }
+    const socket = connectSocket(token);
+    const onAttendanceUpdated = () => window.dispatchEvent(new Event("mireva:attendance-updated"));
+    const onLeaveUpdated = () => window.dispatchEvent(new Event("mireva:leave-updated"));
+    const onNotificationNew = () => window.dispatchEvent(new Event("mireva:notifications-updated"));
+    socket.on("attendance:updated", onAttendanceUpdated);
+    socket.on("leave:updated", onLeaveUpdated);
+    socket.on("notification:new", onNotificationNew);
+    return () => {
+      socket.off("attendance:updated", onAttendanceUpdated);
+      socket.off("leave:updated", onLeaveUpdated);
+      socket.off("notification:new", onNotificationNew);
+    };
+  }, [employee]);
+
   const login = useCallback(
     async (email: string, password: string) => {
       const data = await apiFetch<{ token: string; employee: AuthEmployee }>("/auth/login", {
@@ -53,6 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(() => {
     localStorage.removeItem("mireva_token");
+    disconnectSocket();
     setEmployee(null);
     router.push("/login");
   }, [router]);
