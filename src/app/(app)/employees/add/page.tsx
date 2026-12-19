@@ -133,6 +133,9 @@ export default function AddEmployeePage() {
         }),
       });
       toast.success("Employee added");
+      setForm(initialForm);
+      setPreviousExperience([]);
+      setActiveSection("basic");
       router.push("/employees");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to add employee");
