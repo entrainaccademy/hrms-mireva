@@ -2,27 +2,27 @@ import { z } from "zod";
 import { ROLES } from "../types/roles";
 import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, GENDERS } from "../models/employee.model";
 
-const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
+export const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
 
-const emergencyContactSchema = z.object({
+export const emergencyContactSchema = z.object({
   name: z.string().trim().min(1),
   relationship: z.string().trim().min(1),
   phone: z.string().trim().regex(/^\d{10}$/, "Phone number must be 10 digits"),
 });
 
-const bankDetailsSchema = z.object({
+export const bankDetailsSchema = z.object({
   accountHolderName: z.string().trim().min(1),
   accountNumber: z.string().trim().min(1),
   bankName: z.string().trim().min(1),
   ifscCode: z.string().trim().min(1),
 });
 
-const salaryStructureItemSchema = z.object({
+export const salaryStructureItemSchema = z.object({
   component: objectId,
   amount: z.number().min(0),
 });
 
-const previousExperienceSchema = z.object({
+export const previousExperienceSchema = z.object({
   company: z.string().trim().min(1),
   jobTitle: z.string().trim().min(1),
   startDate: z.coerce.date().optional(),
@@ -64,6 +64,7 @@ export const updateEmployeeSchema = createEmployeeSchema
   .extend({
     lastName: z.string().trim().optional(),
     employmentStatus: z.enum(EMPLOYMENT_STATUSES).optional(),
+    shift: objectId.nullable().optional(),
   });
 
 export const changeEmployeeRoleSchema = z.object({ role: z.enum(ROLES) });

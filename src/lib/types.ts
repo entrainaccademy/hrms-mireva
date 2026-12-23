@@ -103,6 +103,40 @@ export interface Employee {
 }
 
 
+export type EmployeeInviteStatus = "pending" | "submitted" | "completed" | "cancelled";
+
+export interface EmployeeInvite {
+  _id: string;
+  firstName: string;
+  lastName?: string;
+  email: string;
+  phone?: string;
+  status: EmployeeInviteStatus;
+  expiresAt: string;
+  submittedData?: {
+    phone?: string;
+    dateOfBirth?: string;
+    gender?: Gender;
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    aadhaarNumber?: string;
+    panNumber?: string;
+    photoUrl?: string;
+    emergencyContact?: EmergencyContact;
+    bankDetails?: BankDetails;
+    previousExperience?: PreviousExperience[];
+  };
+  submittedAt?: string;
+  createdBy?: { _id: string; firstName: string; lastName: string } | string;
+  completedBy?: { _id: string; firstName: string; lastName: string } | string;
+  employee?: { _id: string; firstName: string; lastName: string; employeeId: string } | string;
+  createdAt: string;
+  updatedAt: string;
+  token?: string;
+}
+
 export interface AuthEmployee {
   id: string;
   employeeId: string;

@@ -10,6 +10,7 @@ interface AuthContextValue {
   employee: AuthEmployee | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithPhone: (phone: string) => Promise<void>;
   refresh: () => Promise<void>;
   logout: () => void;
 }
@@ -72,6 +73,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [router],
   );
 
+  const loginWithPhone = useCallback(
+    async (phone: string) => {
+      const data = await apiFetch<{ token: string; employee: AuthEmployee }>("/auth/login-phone", {
+        method: "POST",
+        body: JSON.stringify({ phone }),
+      });
+      localStorage.setItem("mireva_token", data.token);
+      setEmployee(data.employee);
+      router.push(data.employee.permissions?.includes("VIEW_DASHBOARD") ? "/dashboard" : data.employee.permissions?.includes("VIEW_EMPLOYEES") ? "/employees" : "/leave");
+    },
+    [router],
+  );
+
   const logout = useCallback(() => {
     localStorage.removeItem("mireva_token");
     disconnectSocket();
@@ -80,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   return (
-    <AuthContext.Provider value={{ employee, loading, login, refresh, logout }}>
+    <AuthContext.Provider value={{ employee, loading, login, loginWithPhone, refresh, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { Employee } from "../models/employee.model";
 import { LeaveRequest } from "../models/leave-request.model";
+import { AttendanceRequest } from "../models/attendance-request.model";
 import { NotificationState } from "../models/notification-state.model";
 import { DeviceToken } from "../models/device-token.model";
 
@@ -9,7 +10,7 @@ interface NotificationItem {
   title: string;
   description: string;
   href: string;
-  category: "leave" | "occasion";
+  category: "leave" | "attendance" | "occasion";
   date: Date;
 }
 
@@ -20,10 +21,12 @@ function dateLabel(date: Date) {
 async function buildNotifications(req: Request): Promise<NotificationItem[]> {
   const employeeId = req.auth!.employeeId;
   const canApprove = req.auth!.permissions.includes("APPROVE_LEAVE");
+  const canApproveAttendance = req.auth!.permissions.includes("MANAGE_ATTENDANCE");
   const canViewEmployees = req.auth!.permissions.some((permission) => ["VIEW_EMPLOYEES", "MANAGE_EMPLOYEES", "MANAGE_ROLES"].includes(permission));
-  const [pendingRequests, decisions, employees] = await Promise.all([
+  const [pendingRequests, decisions, pendingAttendanceRequests, employees] = await Promise.all([
     canApprove ? LeaveRequest.find({ status: "pending", employee: { $ne: employeeId } }).sort({ createdAt: -1 }).limit(50).populate("employee", "firstName lastName").lean() : Promise.resolve([]),
     LeaveRequest.find({ employee: employeeId, status: { $in: ["approved", "rejected"] } }).sort({ reviewedAt: -1 }).limit(50).lean(),
+    canApproveAttendance ? AttendanceRequest.find({ status: "pending", employee: { $ne: employeeId } }).sort({ createdAt: -1 }).limit(50).populate("employee", "firstName lastName").lean() : Promise.resolve([]),
     canViewEmployees ? Employee.find({ employmentStatus: "active" }).select("firstName lastName dateOfBirth joiningDate").lean() : Promise.resolve([]),
   ]);
 
@@ -39,6 +42,19 @@ async function buildNotifications(req: Request): Promise<NotificationItem[]> {
       date: request.createdAt,
     };
   });
+
+  for (const request of pendingAttendanceRequests) {
+    const requester = request.employee as unknown as { firstName: string; lastName: string } | null;
+    const name = requester ? [requester.firstName, requester.lastName].filter(Boolean).join(" ") : "An employee";
+    items.push({
+      key: `attendance-request:${request._id}`,
+      title: "Attendance request to review",
+      description: `${name} requested a correction for ${dateLabel(request.date)}.`,
+      href: "/attendance?section=requests",
+      category: "attendance",
+      date: request.createdAt,
+    });
+  }
 
   for (const request of decisions) {
     items.push({

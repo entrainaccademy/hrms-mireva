@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CalendarCheck, Loader2, LogIn, LogOut, MapPin, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
@@ -190,7 +191,8 @@ function MyAttendance() {
 }
 
 function AdminAttendance() {
-  const [section, setSection] = useState<"daily" | "requests" | "location">("daily");
+  const searchParams = useSearchParams();
+  const [section, setSection] = useState<"daily" | "requests" | "location">(searchParams.get("section") === "requests" ? "requests" : "daily");
   const [correction, setCorrection] = useState<{ record: Attendance; field: "checkIn" | "checkOut" } | null>(null);
   const [correctionValue, setCorrectionValue] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");

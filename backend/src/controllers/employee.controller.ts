@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import { Employee } from "../models/employee.model";
 import { formatEmployeeId, nextSequence } from "../utils/sequence.util";
+import { isPhoneTaken } from "../utils/phone.util";
 import { ROLES } from "../types/roles";
 import { AccessRole } from "../models/access-role.model";
 
@@ -55,6 +56,11 @@ export async function listEmployees(req: Request, res: Response) {
 export async function createEmployee(req: Request, res: Response) {
   const { password, ...rest } = req.body;
 
+  if (await isPhoneTaken(rest.phone)) {
+    res.status(409).json({ message: "This phone number is already used by another employee" });
+    return;
+  }
+
   const seq = await nextSequence("employeeId");
   const employeeId = formatEmployeeId(seq);
 
@@ -83,6 +89,10 @@ export async function getEmployee(req: Request, res: Response) {
 
 export async function updateEmployee(req: Request, res: Response) {
   const { password, ...changes } = req.body;
+  if (changes.phone && (await isPhoneTaken(changes.phone, req.params.id as string))) {
+    res.status(409).json({ message: "This phone number is already used by another employee" });
+    return;
+  }
   if (password) changes.passwordHash = await bcrypt.hash(password, 10);
   const employee = await Employee.findByIdAndUpdate(req.params.id, changes, {
     new: true,

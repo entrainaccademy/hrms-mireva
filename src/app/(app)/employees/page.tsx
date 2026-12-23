@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Users, Plus, Search, ChevronLeft, ChevronRight, SlidersHorizontal, Trash2, Loader2, UserX } from "lucide-react";
+import { Users, Plus, Search, ChevronLeft, ChevronRight, SlidersHorizontal, Trash2, Loader2, UserX, Link2 } from "lucide-react";
 import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
@@ -95,9 +95,14 @@ export default function EmployeesPage() {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">All employees</h1>
         </div>
-        <Button nativeButton={false} render={<Link href="/employees/add" />}>
-          <Plus /> Add employee
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canManage && <Button variant="outline" nativeButton={false} render={<Link href="/employees/invites" />}>
+            <Link2 /> Onboarding invites
+          </Button>}
+          <Button nativeButton={false} render={<Link href="/employees/add" />}>
+            <Plus /> Add employee
+          </Button>
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">

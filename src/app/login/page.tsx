@@ -9,10 +9,12 @@ import { ApiError } from "@/lib/api";
 import styles from "./login.module.css";
 
 export default function LoginPage() {
-  const { login, employee } = useAuth();
+  const { login, loginWithPhone, employee } = useAuth();
   const router = useRouter();
+  const [method, setMethod] = useState<"email" | "phone">("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [phone, setPhone] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -28,7 +30,8 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
+      if (method === "email") await login(email, password);
+      else await loginWithPhone(phone);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
     } finally {
@@ -54,20 +57,33 @@ export default function LoginPage() {
           <div className={styles.formWrap}>
             <p className={styles.eyebrow}>WELCOME BACK</p>
             <h1 id="login-heading">Login</h1>
+            <div role="tablist" aria-label="Login method" className={styles.methodToggle}>
+              <button type="button" role="tab" aria-selected={method === "email"} onClick={() => { setMethod("email"); setError(null); }} className={styles.methodTab}>Email</button>
+              <button type="button" role="tab" aria-selected={method === "phone"} onClick={() => { setMethod("phone"); setError(null); }} className={styles.methodTab}>Phone</button>
+            </div>
             <form onSubmit={handleSubmit} className={styles.form}>
-              <div className={styles.field}>
-                <label htmlFor="email">Email address</label>
-                <input id="email" type="email" autoComplete="email" placeholder="you@mireva.com" required value={email} onChange={(event) => setEmail(event.target.value)} />
-              </div>
-              <div className={styles.field}>
-                <label htmlFor="password">Password</label>
-                <div className={styles.passwordField}>
-                  <input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" required value={password} onChange={(event) => setPassword(event.target.value)} />
-                  <button type="button" className={styles.passwordToggle} onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>
-                    {showPassword ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
-                  </button>
+              {method === "email" ? (
+                <>
+                  <div className={styles.field}>
+                    <label htmlFor="email">Email address</label>
+                    <input id="email" type="email" autoComplete="email" placeholder="you@mireva.com" required value={email} onChange={(event) => setEmail(event.target.value)} />
+                  </div>
+                  <div className={styles.field}>
+                    <label htmlFor="password">Password</label>
+                    <div className={styles.passwordField}>
+                      <input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+                      <button type="button" className={styles.passwordToggle} onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>
+                        {showPassword ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className={styles.field}>
+                  <label htmlFor="phone">Phone number</label>
+                  <input id="phone" type="tel" inputMode="numeric" autoComplete="tel" placeholder="10-digit mobile number" pattern="\d{10}" title="Phone number must be 10 digits" maxLength={10} required value={phone} onChange={(event) => setPhone(event.target.value.replace(/\D/g, "").slice(0, 10))} />
                 </div>
-              </div>
+              )}
               {error && <p className={styles.error} role="alert">{error}</p>}
               <button type="submit" disabled={submitting} className={styles.submit}>
                 {submitting && <Loader2 className="size-5 animate-spin" aria-hidden="true" />}

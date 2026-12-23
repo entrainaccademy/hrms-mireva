@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useApi } from "@/lib/use-api";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, ApiError } from "@/lib/api";
-import type { Shift } from "@/lib/types";
+import type { Employee, Shift } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +16,8 @@ import { EmptyState } from "@/components/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+
+const idOf = (value: { _id: string } | string | null | undefined) => (typeof value === "string" ? value : value?._id);
 
 const formatTime = (value: string) => new Date(`2000-01-01T${value}:00`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
 const minutesOf = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
@@ -65,9 +67,13 @@ export default function ShiftsPage() {
   const canManage = !!employee?.permissions?.includes("MANAGE_SHIFTS");
   const { data, loading, error, reload } = useApi<{ shifts: Shift[] }>("/shifts?includeInactive=true");
   const shifts = data?.shifts ?? [];
+  const { data: employeesData, reload: reloadEmployees } = useApi<{ employees: Employee[] }>("/employees?limit=100&employmentStatus=active");
+  const employees = employeesData?.employees ?? [];
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Shift | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
+  const [employeeSearch, setEmployeeSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Shift | null>(null);
   const [busy, setBusy] = useState(false);
   const failure = (err: unknown, fallback: string) => toast.error(err instanceof ApiError ? err.message : fallback);
@@ -79,7 +85,13 @@ export default function ShiftsPage() {
   function openDialog(shift?: Shift) {
     setEditing(shift ?? null);
     setForm(shift ? { name: shift.name, startTime: shift.startTime, endTime: shift.endTime, breakHours: String(shift.breakMinutes / 60), graceMinutes: String(shift.graceMinutes) } : emptyForm);
+    setSelectedEmployeeIds(shift ? employees.filter((item) => idOf(item.shift) === shift._id).map((item) => item._id) : []);
+    setEmployeeSearch("");
     setOpen(true);
+  }
+
+  function toggleEmployeeSelection(employeeId: string) {
+    setSelectedEmployeeIds((current) => current.includes(employeeId) ? current.filter((id) => id !== employeeId) : [...current, employeeId]);
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -91,13 +103,23 @@ export default function ShiftsPage() {
     setBusy(true);
     const body = { name: form.name, startTime: form.startTime, endTime: form.endTime, breakMinutes, graceMinutes: Number(form.graceMinutes) };
     try {
-      await apiFetch(editing ? `/shifts/${editing._id}` : "/shifts", {
+      const result = await apiFetch<{ shift: Shift }>(editing ? `/shifts/${editing._id}` : "/shifts", {
         method: editing ? "PATCH" : "POST",
         body: JSON.stringify(body),
       });
+      const shiftId = result.shift._id;
+
+      const toAssign = selectedEmployeeIds.filter((id) => idOf(employees.find((item) => item._id === id)?.shift) !== shiftId);
+      const toUnassign = employees.filter((item) => idOf(item.shift) === shiftId && !selectedEmployeeIds.includes(item._id));
+      await Promise.all([
+        ...toAssign.map((id) => apiFetch(`/employees/${id}`, { method: "PATCH", body: JSON.stringify({ shift: shiftId }) })),
+        ...toUnassign.map((item) => apiFetch(`/employees/${item._id}`, { method: "PATCH", body: JSON.stringify({ shift: null }) })),
+      ]);
+
       toast.success(editing ? "Shift updated" : "Shift added");
       setOpen(false);
       reload();
+      reloadEmployees();
     } catch (err) {
       failure(err, "Could not save shift");
     } finally {
@@ -208,6 +230,34 @@ export default function ShiftsPage() {
                 ? "Start and end time can't be the same. For a shift that ends at midnight, set End time to 12:00 AM."
                 : `Expected working time: ${workMinutes > 0 ? `${Number((workMinutes / 60).toFixed(2))} hours` : "—"}`}
             </p>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="shiftEmployees">Assign employees {selectedEmployeeIds.length > 0 && <span className="text-muted-foreground font-normal">({selectedEmployeeIds.length} selected)</span>}</Label>
+              <Input id="shiftEmployees" placeholder="Search employees" value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} />
+              <div className="flex max-h-48 flex-col overflow-y-auto rounded-md border">
+                {employees.length === 0 ? (
+                  <p className="p-3 text-sm text-muted-foreground">No active employees found.</p>
+                ) : (
+                  employees
+                    .filter((item) => `${item.firstName} ${item.lastName} ${item.employeeId}`.toLowerCase().includes(employeeSearch.toLowerCase()))
+                    .map((item) => {
+                      const currentShiftId = idOf(item.shift);
+                      const checked = selectedEmployeeIds.includes(item._id);
+                      return (
+                        <label key={item._id} className="flex items-center gap-2 border-b px-3 py-2 text-sm last:border-b-0 hover:bg-muted/40">
+                          <input type="checkbox" className="size-4 accent-primary" checked={checked} onChange={() => toggleEmployeeSelection(item._id)} />
+                          <span className="flex-1 truncate">{item.firstName} {item.lastName} <span className="text-muted-foreground">({item.employeeId})</span></span>
+                          {currentShiftId && currentShiftId !== editing?._id && (
+                            <span className="shrink-0 text-xs text-muted-foreground">
+                              {shifts.find((s) => s._id === currentShiftId)?.name ?? "Other shift"}
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">Selecting an employee already on another shift will move them to this one.</p>
+            </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
               <Button type="submit" disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" />} Save shift</Button>

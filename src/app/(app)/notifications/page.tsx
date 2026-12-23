@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Cake, CalendarDays, CheckCheck, Loader2, Trash2 } from "lucide-react";
+import { Bell, Cake, CalendarDays, CheckCheck, ClipboardList, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
@@ -14,7 +14,7 @@ interface Notification {
   title: string;
   description: string;
   href: string;
-  category: "leave" | "occasion";
+  category: "leave" | "attendance" | "occasion";
   date: string;
   read: boolean;
 }
@@ -74,7 +74,7 @@ export default function NotificationsPage() {
       {error && <div className="p-8 text-center text-sm text-destructive">{error} <button type="button" onClick={reload} className="ml-2 underline">Try again</button></div>}
       {!loading && !error && !notifications.length && <div className="flex min-h-52 flex-col items-center justify-center gap-2 p-6 text-center"><Bell className="size-9 text-muted-foreground/50" /><p className="font-medium">{filter === "unread" ? "You're all caught up" : "No notifications yet"}</p><p className="text-sm text-muted-foreground">{filter === "unread" ? "There are no unread notifications." : "Leave updates and upcoming employee dates will appear here."}</p></div>}
       {!loading && !error && notifications.map((item) => <div key={item.key} className={`flex items-start gap-4 border-b px-5 py-4 last:border-b-0 ${item.read ? "" : "bg-accent/30"}`}>
-        <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${item.category === "leave" ? "bg-secondary text-primary" : "bg-amber-100 text-amber-800"}`}>{item.category === "leave" ? <CalendarDays className="size-5" /> : <Cake className="size-5" />}</span>
+        <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${item.category === "leave" || item.category === "attendance" ? "bg-secondary text-primary" : "bg-amber-100 text-amber-800"}`}>{item.category === "leave" ? <CalendarDays className="size-5" /> : item.category === "attendance" ? <ClipboardList className="size-5" /> : <Cake className="size-5" />}</span>
         <button type="button" onClick={() => markRead(item)} disabled={busyKey === item.key} className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-ring"><span className="flex items-center gap-2"><span className="font-semibold">{item.title}</span>{!item.read && <span className="size-2 rounded-full bg-primary" aria-label="Unread" />}</span><span className="mt-1 block text-sm text-muted-foreground">{item.description}</span><span className="mt-2 block text-xs text-muted-foreground">{new Date(item.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></button>
         <Button variant="ghost" size="icon-sm" aria-label={`Dismiss ${item.title}`} title="Dismiss notification" onClick={() => dismiss(item)} disabled={busyKey === item.key}>{busyKey === item.key ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4 text-muted-foreground" />}</Button>
       </div>)}

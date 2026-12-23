@@ -50,7 +50,7 @@ function HeaderBreadcrumb() {
         <>
           <Link href="/employees" className="text-muted-foreground hover:text-primary">Employees</Link>
           <span aria-hidden="true" className="text-muted-foreground">/</span>
-          <span className="truncate font-medium text-foreground">{pathname === "/employees/add" ? "Add employee" : "Employee details"}</span>
+          <span className="truncate font-medium text-foreground">{pathname === "/employees/add" ? "Add employee" : pathname === "/employees/invites" ? "Onboarding invites" : "Employee details"}</span>
         </>
       ) : (
         <span className="truncate font-medium text-foreground">{pageLabel[pathname] ?? "Mireva HRMS"}</span>

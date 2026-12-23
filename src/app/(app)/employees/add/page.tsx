@@ -4,15 +4,17 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Camera, Eye, EyeOff, Loader2, Plus, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, Copy, Eye, EyeOff, Loader2, Plus, Send, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
-import type { Department, Designation, Employee, PreviousExperience, SalaryComponent, Shift } from "@/lib/types";
+import type { Department, Designation, Employee, EmployeeInvite, PreviousExperience, SalaryComponent, Shift } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+
+const inviteInitialForm = { firstName: "", lastName: "", email: "", phone: "" };
 
 const initialForm = {
   firstName: "",
@@ -49,6 +51,89 @@ type SectionId = (typeof sections)[number]["id"];
 const formatShiftTime = (value: string) => new Date(`2000-01-01T${value}:00`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
 
 export default function AddEmployeePage() {
+  const [mode, setMode] = useState<"direct" | "invite">("direct");
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="ghost" size="icon" nativeButton={false} render={<Link href="/employees" aria-label="Back to employees" />}><ArrowLeft /></Button>
+        <h1 className="text-2xl font-semibold tracking-tight">Add employee</h1>
+      </div>
+
+      <div role="tablist" aria-label="Add employee method" className="flex w-fit gap-1 rounded-lg border bg-card p-1">
+        <button type="button" role="tab" aria-selected={mode === "direct"} onClick={() => setMode("direct")} className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${mode === "direct" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>Fill in now</button>
+        <button type="button" role="tab" aria-selected={mode === "invite"} onClick={() => setMode("invite")} className={`rounded-md px-4 py-2 text-sm font-medium transition-colors ${mode === "invite" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>Send onboarding link</button>
+      </div>
+
+      {mode === "direct" ? <DirectEmployeeForm /> : <InviteEmployeeForm />}
+    </div>
+  );
+}
+
+function InviteEmployeeForm() {
+  const [form, setForm] = useState(inviteInitialForm);
+  const [submitting, setSubmitting] = useState(false);
+  const [invite, setInvite] = useState<EmployeeInvite | null>(null);
+
+  function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    try {
+      const result = await apiFetch<{ invite: EmployeeInvite }>("/employee-invites", {
+        method: "POST",
+        body: JSON.stringify({ ...form, lastName: form.lastName || undefined, phone: form.phone || undefined }),
+      });
+      setInvite(result.invite);
+      toast.success("Onboarding link created");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not create the invite");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const link = invite?.token && typeof window !== "undefined" ? `${window.location.origin}/onboard/${invite.token}` : "";
+
+  if (invite) {
+    return (
+      <div className="max-w-xl rounded-xl border bg-card p-6 shadow-sm">
+        <p className="font-semibold">Onboarding link ready for {invite.firstName}</p>
+        <p className="mt-1 text-sm text-muted-foreground">Share this link with them. It lets them fill in their own details, expires in 7 days, and works once. You&apos;ll review what they submit before the employee record is created.</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3">
+          <code className="min-w-0 flex-1 truncate text-sm">{link}</code>
+          <Button type="button" size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(link); toast.success("Link copied"); }}><Copy className="size-4" /> Copy</Button>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Button variant="outline" onClick={() => { setInvite(null); setForm(inviteInitialForm); }}>Send another</Button>
+          <Button variant="outline" nativeButton={false} render={<Link href="/employees/invites" />}>Go to onboarding invites</Button>
+          <Button variant="ghost" nativeButton={false} render={<Link href="/employees" />}>Back to employees</Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="max-w-xl rounded-xl border bg-card p-6 shadow-sm">
+      <p className="mb-5 text-sm text-muted-foreground">Create a minimal record and send the new hire a link. They fill in their own personal details; you&apos;ll set their role, department and login before the record goes live.</p>
+      <div className="grid gap-4 sm:grid-cols-2 [&_input]:h-9">
+        <div className="flex flex-col gap-2"><Label htmlFor="inviteFirstName">First name *</Label><Input id="inviteFirstName" required value={form.firstName} onChange={(event) => update("firstName", event.target.value)} /></div>
+        <div className="flex flex-col gap-2"><Label htmlFor="inviteLastName">Last name</Label><Input id="inviteLastName" value={form.lastName} onChange={(event) => update("lastName", event.target.value)} /></div>
+        <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="inviteEmail">Email *</Label><Input id="inviteEmail" type="email" required autoComplete="email" value={form.email} onChange={(event) => update("email", event.target.value)} /></div>
+        <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="invitePhone">Phone (optional)</Label><Input id="invitePhone" type="tel" inputMode="numeric" pattern="\d{10}" title="Phone number must be 10 digits" maxLength={10} value={form.phone} onChange={(event) => update("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} /></div>
+      </div>
+      <div className="mt-6 flex justify-between gap-3">
+        <Button type="button" variant="outline" nativeButton={false} render={<Link href="/employees" />}>Cancel</Button>
+        <Button type="submit" disabled={submitting}>{submitting ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Create onboarding link</Button>
+      </div>
+    </form>
+  );
+}
+
+function DirectEmployeeForm() {
   const router = useRouter();
   const [form, setForm] = useState(initialForm);
   const [showPassword, setShowPassword] = useState(false);
@@ -146,11 +231,6 @@ export default function AddEmployeePage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="icon" nativeButton={false} render={<Link href="/employees" aria-label="Back to employees" />}><ArrowLeft /></Button>
-        <h1 className="text-2xl font-semibold tracking-tight">Add employee</h1>
-      </div>
-
       <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
         <nav aria-label="Form sections" role="tablist" className="flex gap-5 overflow-x-auto border-b bg-card px-4 sm:px-6">
             {sections.map((section) => (
