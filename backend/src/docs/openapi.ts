@@ -43,6 +43,13 @@ export const openapiDocument = {
           password: { type: "string" },
         },
       },
+      PhoneLoginRequest: {
+        type: "object",
+        required: ["phone"],
+        properties: {
+          phone: { type: "string", description: "10-digit mobile number, no country code or spaces.", example: "9876543210" },
+        },
+      },
       AuthEmployee: {
         type: "object",
         properties: {
@@ -280,6 +287,21 @@ export const openapiDocument = {
           "200": { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/LoginResponse" } } } },
           "400": { $ref: "#/components/responses/ValidationError" },
           "401": { description: "Invalid email or password" },
+        },
+      },
+    },
+    "/auth/login-phone": {
+      post: {
+        tags: ["Auth"],
+        summary: "Log in with phone number only, no password",
+        description: "No OTP or password is checked \u2014 the phone number alone is the credential. Fails with 409 if more than one active employee shares that phone number (log in with email instead in that case).",
+        security: [],
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/PhoneLoginRequest" } } } },
+        responses: {
+          "200": { description: "Login successful", content: { "application/json": { schema: { $ref: "#/components/schemas/LoginResponse" } } } },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "401": { description: "No active account found for this phone number" },
+          "409": { description: "Multiple accounts share this phone number" },
         },
       },
     },
