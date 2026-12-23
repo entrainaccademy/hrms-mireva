@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -18,6 +19,7 @@ import {
   Settings,
   LogOut,
   ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import {
   Sidebar,
@@ -30,6 +32,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
 import {
   DropdownMenu,
@@ -50,7 +55,15 @@ const navMain: { href: string; label: string; icon: typeof LayoutDashboard; perm
   { href: "/leave", label: "Leave", icon: CalendarDays },
   { href: "/payroll", label: "Payroll", icon: Wallet },
   { href: "/payslips", label: "Payslips", icon: FileText },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
+];
+
+const reportLinks: { type: string; label: string }[] = [
+  { type: "attendance", label: "Daily Punch Report" },
+  { type: "shift-wise", label: "Shift Wise Report" },
+  { type: "working-hours", label: "Working Hours Report" },
+  { type: "leave", label: "Leave Report" },
+  { type: "payslips", label: "Payslip Report" },
+  { type: "employees", label: "Employee Report" },
 ];
 
 const navAdmin = [
@@ -62,6 +75,8 @@ export function AppSidebar() {
   const { employee, logout } = useAuth();
   const name = employee ? [employee.firstName, employee.lastName].filter(Boolean).join(" ") : "";
   const initials = employee ? `${employee.firstName?.[0] ?? ""}${employee.lastName?.[0] ?? ""}`.toUpperCase() || "M" : "M";
+  const onReports = pathname.startsWith("/reports");
+  const [reportsOpen, setReportsOpen] = useState(onReports);
 
   return (
     <Sidebar collapsible="icon">
@@ -91,6 +106,30 @@ export function AppSidebar() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  onClick={() => setReportsOpen((value) => !value)}
+                  isActive={onReports}
+                  tooltip="Reports"
+                  className="[&_svg]:text-primary data-active:[&_svg]:text-sidebar-primary-foreground"
+                >
+                  <BarChart3 />
+                  <span>Reports</span>
+                  {reportsOpen ? <ChevronUp className="ml-auto size-4" /> : <ChevronDown className="ml-auto size-4" />}
+                </SidebarMenuButton>
+                {reportsOpen && <SidebarMenuSub>
+                  {reportLinks.map((item) => (
+                    <SidebarMenuSubItem key={item.type}>
+                      <SidebarMenuSubButton
+                        render={<Link href={`/reports?type=${item.type}`} />}
+                        isActive={onReports && pathname === "/reports"}
+                      >
+                        <span>{item.label}</span>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
+                </SidebarMenuSub>}
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
