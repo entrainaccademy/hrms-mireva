@@ -5,6 +5,10 @@ import { formatEmployeeId, nextSequence } from "../utils/sequence.util";
 import { isPhoneTaken } from "../utils/phone.util";
 import { ROLES } from "../types/roles";
 import { AccessRole } from "../models/access-role.model";
+import { logAudit } from "../utils/audit.util";
+
+const employeeLabel = (employee: { firstName?: string; lastName?: string; employeeId?: string }) =>
+  `${employee.firstName ?? ""} ${employee.lastName ?? ""}`.trim() || employee.employeeId || "Unknown";
 
 export async function listEmployees(req: Request, res: Response) {
   const { search, designation, department, shift, employmentStatus, role, accessRole, page = "1", limit = "20" } = req.query as Record<
@@ -72,6 +76,15 @@ export async function createEmployee(req: Request, res: Response) {
   delete employeePayload.aadhaarNumber;
   delete employeePayload.panNumber;
   res.status(201).json({ employee: employeePayload });
+
+  logAudit(req, {
+    category: "employee",
+    action: "employee.create",
+    targetType: "Employee",
+    targetId: employee._id.toString(),
+    targetLabel: employeeLabel(employee),
+    description: `Added employee ${employeeLabel(employee)} (${employee.employeeId})`,
+  });
 }
 
 export async function getEmployee(req: Request, res: Response) {
@@ -103,6 +116,16 @@ export async function updateEmployee(req: Request, res: Response) {
     return;
   }
   res.json({ employee });
+
+  logAudit(req, {
+    category: "employee",
+    action: "employee.update",
+    targetType: "Employee",
+    targetId: employee._id.toString(),
+    targetLabel: employeeLabel(employee),
+    description: `Updated employee ${employeeLabel(employee)} (${employee.employeeId})`,
+    metadata: { changedFields: Object.keys(changes) },
+  });
 }
 
 export async function changeEmployeeRole(req: Request, res: Response) {
@@ -124,6 +147,15 @@ export async function changeEmployeeRole(req: Request, res: Response) {
     return;
   }
   res.json({ employee });
+
+  logAudit(req, {
+    category: "employee",
+    action: "employee.role_change",
+    targetType: "Employee",
+    targetId: employee._id.toString(),
+    targetLabel: employeeLabel(employee),
+    description: `Changed role of ${employeeLabel(employee)} (${employee.employeeId}) to ${req.body.role}`,
+  });
 }
 
 export async function changeEmployeeAccessRole(req: Request, res: Response) {
@@ -136,6 +168,15 @@ export async function changeEmployeeAccessRole(req: Request, res: Response) {
   const employee = await Employee.findByIdAndUpdate(req.params.id, { role: "manager", accessRole: accessRole._id }, { new: true, runValidators: true });
   if (!employee) { res.status(404).json({ message: "Employee not found" }); return; }
   res.json({ employee });
+
+  logAudit(req, {
+    category: "employee",
+    action: "employee.access_role_change",
+    targetType: "Employee",
+    targetId: employee._id.toString(),
+    targetLabel: employeeLabel(employee),
+    description: `Assigned custom role "${accessRole.name}" to ${employeeLabel(employee)} (${employee.employeeId})`,
+  });
 }
 
 export async function deactivateEmployee(req: Request, res: Response) {
@@ -149,6 +190,15 @@ export async function deactivateEmployee(req: Request, res: Response) {
     return;
   }
   res.json({ employee });
+
+  logAudit(req, {
+    category: "employee",
+    action: "employee.deactivate",
+    targetType: "Employee",
+    targetId: employee._id.toString(),
+    targetLabel: employeeLabel(employee),
+    description: `Deactivated employee ${employeeLabel(employee)} (${employee.employeeId})`,
+  });
 }
 
 export async function permanentlyDeleteEmployee(req: Request, res: Response) {
@@ -164,4 +214,13 @@ export async function permanentlyDeleteEmployee(req: Request, res: Response) {
   }
   await employee.deleteOne();
   res.json({ message: "Employee deleted" });
+
+  logAudit(req, {
+    category: "employee",
+    action: "employee.delete",
+    targetType: "Employee",
+    targetId: employee._id.toString(),
+    targetLabel: employeeLabel(employee),
+    description: `Permanently deleted employee ${employeeLabel(employee)} (${employee.employeeId})`,
+  });
 }

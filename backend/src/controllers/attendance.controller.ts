@@ -8,6 +8,7 @@ import { Shift, type ShiftDoc } from "../models/shift.model";
 import { distanceMeters } from "../utils/geo.util";
 import { findEmployeeIdsWithPermission, notifyEmployees } from "../utils/push.util";
 import { emitToEmployee, emitToPermission } from "../realtime/socket";
+import { logAudit } from "../utils/audit.util";
 
 const REQUEST_WINDOW_DAYS = 7;
 const isAttendanceAdmin = (permissions?: readonly string[]) => !!permissions?.includes("MANAGE_ATTENDANCE");
@@ -234,6 +235,17 @@ export async function decideAttendanceRequest(req: Request, res: Response) {
     body: `Your attendance request for ${dateLabel(attendanceRequest.date)} was ${attendanceRequest.status}${reviewNote ? `: ${reviewNote}` : "."}`,
     data: { type: "attendance-request-decision", attendanceRequestId: attendanceRequest._id.toString() },
   }).catch(() => {});
+
+  const requester = await Employee.findById(attendanceRequest.employee).select("firstName lastName employeeId");
+  const requesterLabel = requester ? `${requester.firstName} ${requester.lastName ?? ""}`.trim() || requester.employeeId : "Unknown";
+  logAudit(req, {
+    category: "attendance",
+    action: "attendance_request.decide",
+    targetType: "AttendanceRequest",
+    targetId: attendanceRequest._id.toString(),
+    targetLabel: requesterLabel,
+    description: `${attendanceRequest.status === "approved" ? "Approved" : "Rejected"} attendance correction request for ${requesterLabel} (${dateLabel(attendanceRequest.date)})`,
+  });
 }
 
 export async function cancelAttendanceRequest(req: Request, res: Response) {
@@ -321,4 +333,15 @@ export async function correctAttendance(req: Request, res: Response) {
   const employeeIdStr = attendance.employee.toString();
   emitToEmployee(employeeIdStr, "attendance:updated", { action: "corrected", attendance });
   emitToPermission("MANAGE_ATTENDANCE", "attendance:updated", { action: "corrected", attendance });
+
+  const owner = await Employee.findById(attendance.employee).select("firstName lastName employeeId");
+  const ownerLabel = owner ? `${owner.firstName} ${owner.lastName ?? ""}`.trim() || owner.employeeId : "Unknown";
+  logAudit(req, {
+    category: "attendance",
+    action: "attendance.correct",
+    targetType: "Attendance",
+    targetId: attendance._id.toString(),
+    targetLabel: ownerLabel,
+    description: `Corrected ${field === "checkIn" ? "check-in" : "check-out"} for ${ownerLabel} on ${dateLabel(attendance.date)}: ${reason}`,
+  });
 }

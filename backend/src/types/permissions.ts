@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   "MANAGE_PAYROLL",
   "MANAGE_PAYSLIPS",
   "MANAGE_ROLES",
+  "VIEW_AUDIT_LOGS",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

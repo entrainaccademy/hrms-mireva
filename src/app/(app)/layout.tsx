@@ -40,6 +40,7 @@ function HeaderBreadcrumb() {
     "/payslips": "Payslips",
     "/reports": "Reports",
     "/roles": "Roles & Permissions",
+    "/audit-logs": "Audit Logs",
     "/notifications": "Notifications",
     "/settings": "Settings",
   };

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { Shift, type ShiftDoc } from "../models/shift.model";
 import { Employee } from "../models/employee.model";
+import { logAudit } from "../utils/audit.util";
 
 const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
 
@@ -24,6 +25,15 @@ export async function listShifts(req: Request, res: Response) {
 export async function createShift(req: Request, res: Response) {
   const shift = await Shift.create(req.body);
   res.status(201).json({ shift: withSummary(shift.toObject()) });
+
+  logAudit(req, {
+    category: "shift",
+    action: "shift.create",
+    targetType: "Shift",
+    targetId: shift._id.toString(),
+    targetLabel: shift.name,
+    description: `Created shift "${shift.name}"`,
+  });
 }
 
 export async function getShift(req: Request, res: Response) {
@@ -45,6 +55,15 @@ export async function updateShift(req: Request, res: Response) {
     return;
   }
   res.json({ shift: withSummary(shift.toObject()) });
+
+  logAudit(req, {
+    category: "shift",
+    action: "shift.update",
+    targetType: "Shift",
+    targetId: shift._id.toString(),
+    targetLabel: shift.name,
+    description: `Updated shift "${shift.name}"`,
+  });
 }
 
 export async function deactivateShift(req: Request, res: Response) {
@@ -58,6 +77,15 @@ export async function deactivateShift(req: Request, res: Response) {
     return;
   }
   res.json({ shift: withSummary(shift.toObject()) });
+
+  logAudit(req, {
+    category: "shift",
+    action: "shift.deactivate",
+    targetType: "Shift",
+    targetId: shift._id.toString(),
+    targetLabel: shift.name,
+    description: `Deactivated shift "${shift.name}"`,
+  });
 }
 
 export async function permanentlyDeleteShift(req: Request, res: Response) {
@@ -67,6 +95,17 @@ export async function permanentlyDeleteShift(req: Request, res: Response) {
     res.status(409).json({ message: "Remove this shift from employees before deleting it" });
     return;
   }
+  const shiftName = shift.name;
+  const shiftId = shift._id.toString();
   await shift.deleteOne();
   res.json({ message: "Shift deleted" });
+
+  logAudit(req, {
+    category: "shift",
+    action: "shift.delete",
+    targetType: "Shift",
+    targetId: shiftId,
+    targetLabel: shiftName,
+    description: `Permanently deleted shift "${shiftName}"`,
+  });
 }

@@ -7,6 +7,7 @@ import { LeaveRequest } from "../models/leave-request.model";
 import { LeaveType } from "../models/leave-type.model";
 import { Payslip } from "../models/payslip.model";
 import { sendPushToEmployees } from "../utils/push.util";
+import { logAudit } from "../utils/audit.util";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const currency = (value: number) => `Rs. ${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -102,6 +103,16 @@ export async function generatePayslip(req: Request, res: Response) {
   );
 
   res.status(existing ? 200 : 201).json({ payslip });
+
+  const employeeLabel = `${employee.firstName} ${employee.lastName ?? ""}`.trim() || employee.employeeId;
+  logAudit(req, {
+    category: "payroll",
+    action: "payslip.generate",
+    targetType: "Payslip",
+    targetId: payslip!._id.toString(),
+    targetLabel: employeeLabel,
+    description: `Generated payslip for ${employeeLabel} (${month}/${year})`,
+  });
 }
 
 export async function listPayslips(req: Request, res: Response) {
@@ -269,6 +280,14 @@ export async function publishPayslip(req: Request, res: Response) {
     body: `Your payslip for ${payslip.month}/${payslip.year} is now available.`,
     data: { type: "payslip-published", payslipId: payslip._id.toString() },
   }).catch(() => {});
+
+  logAudit(req, {
+    category: "payroll",
+    action: "payslip.publish",
+    targetType: "Payslip",
+    targetId: payslip._id.toString(),
+    description: `Published payslip for ${payslip.month}/${payslip.year}`,
+  });
 }
 
 export async function deletePayslip(req: Request, res: Response) {
@@ -286,6 +305,16 @@ export async function deletePayslip(req: Request, res: Response) {
     // The employee this payslip belonged to has since been permanently deleted, so it can
     // never be viewed, regenerated, or matched to anyone again — safe to clean up.
   }
+  const payslipId = payslip._id.toString();
+  const { month, year } = payslip;
   await payslip.deleteOne();
   res.json({ message: "Payslip deleted" });
+
+  logAudit(req, {
+    category: "payroll",
+    action: "payslip.delete",
+    targetType: "Payslip",
+    targetId: payslipId,
+    description: `Deleted payslip for ${month}/${year}`,
+  });
 }

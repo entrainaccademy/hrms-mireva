@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { Designation } from "../models/designation.model";
 import { Employee } from "../models/employee.model";
+import { logAudit } from "../utils/audit.util";
 
 export async function listDesignations(req: Request, res: Response) {
   const { department } = req.query as Record<string, string>;
@@ -13,6 +14,15 @@ export async function listDesignations(req: Request, res: Response) {
 export async function createDesignation(req: Request, res: Response) {
   const designation = await Designation.create(req.body);
   res.status(201).json({ designation });
+
+  logAudit(req, {
+    category: "designation",
+    action: "designation.create",
+    targetType: "Designation",
+    targetId: designation._id.toString(),
+    targetLabel: designation.title,
+    description: `Created designation "${designation.title}"`,
+  });
 }
 
 export async function getDesignation(req: Request, res: Response) {
@@ -34,6 +44,15 @@ export async function updateDesignation(req: Request, res: Response) {
     return;
   }
   res.json({ designation });
+
+  logAudit(req, {
+    category: "designation",
+    action: "designation.update",
+    targetType: "Designation",
+    targetId: designation._id.toString(),
+    targetLabel: designation.title,
+    description: `Updated designation "${designation.title}"`,
+  });
 }
 
 export async function deleteDesignation(req: Request, res: Response) {
@@ -47,6 +66,15 @@ export async function deleteDesignation(req: Request, res: Response) {
     return;
   }
   res.json({ designation });
+
+  logAudit(req, {
+    category: "designation",
+    action: "designation.deactivate",
+    targetType: "Designation",
+    targetId: designation._id.toString(),
+    targetLabel: designation.title,
+    description: `Deactivated designation "${designation.title}"`,
+  });
 }
 
 export async function permanentlyDeleteDesignation(req: Request, res: Response) {
@@ -56,6 +84,17 @@ export async function permanentlyDeleteDesignation(req: Request, res: Response) 
     res.status(409).json({ message: "Remove this designation from employees before deleting it" });
     return;
   }
+  const designationTitle = designation.title;
+  const designationId = designation._id.toString();
   await designation.deleteOne();
   res.json({ message: "Designation deleted" });
+
+  logAudit(req, {
+    category: "designation",
+    action: "designation.delete",
+    targetType: "Designation",
+    targetId: designationId,
+    targetLabel: designationTitle,
+    description: `Permanently deleted designation "${designationTitle}"`,
+  });
 }

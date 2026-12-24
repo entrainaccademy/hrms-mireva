@@ -1,5 +1,5 @@
 export type Role = "super_admin" | "hr_admin" | "manager" | "accountant";
-export type Permission = "VIEW_DASHBOARD" | "VIEW_EMPLOYEES" | "MANAGE_EMPLOYEES" | "MANAGE_DESIGNATIONS" | "MANAGE_DEPARTMENTS" | "MANAGE_ATTENDANCE" | "MANAGE_SHIFTS" | "REQUEST_LEAVE" | "MANAGE_LEAVE_TYPES" | "APPROVE_LEAVE" | "MANAGE_PAYROLL" | "MANAGE_PAYSLIPS" | "MANAGE_ROLES";
+export type Permission = "VIEW_DASHBOARD" | "VIEW_EMPLOYEES" | "MANAGE_EMPLOYEES" | "MANAGE_DESIGNATIONS" | "MANAGE_DEPARTMENTS" | "MANAGE_ATTENDANCE" | "MANAGE_SHIFTS" | "REQUEST_LEAVE" | "MANAGE_LEAVE_TYPES" | "APPROVE_LEAVE" | "MANAGE_PAYROLL" | "MANAGE_PAYSLIPS" | "MANAGE_ROLES" | "VIEW_AUDIT_LOGS";
 
 export type EmploymentStatus = "active" | "inactive" | "terminated" | "resigned";
 export type Gender = "male" | "female" | "other";
@@ -135,6 +135,21 @@ export interface EmployeeInvite {
   createdAt: string;
   updatedAt: string;
   token?: string;
+}
+
+export interface AuditLog {
+  _id: string;
+  actor: string;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  category: string;
+  targetType?: string;
+  targetId?: string;
+  targetLabel?: string;
+  description: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
 }
 
 export interface AuthEmployee {

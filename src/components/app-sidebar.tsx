@@ -16,6 +16,7 @@ import {
   Shield,
   Briefcase,
   Building2,
+  ScrollText,
   Settings,
   LogOut,
   ChevronUp,
@@ -66,8 +67,9 @@ const reportLinks: { type: string; label: string }[] = [
   { type: "employees", label: "Employee Report" },
 ];
 
-const navAdmin = [
-  { href: "/roles", label: "Roles & Permissions", icon: Shield },
+const navAdmin: { href: string; label: string; icon: typeof Shield; permission?: Permission }[] = [
+  { href: "/roles", label: "Roles & Permissions", icon: Shield, permission: "MANAGE_ROLES" },
+  { href: "/audit-logs", label: "Audit Logs", icon: ScrollText, permission: "VIEW_AUDIT_LOGS" },
 ];
 
 export function AppSidebar() {
@@ -133,11 +135,11 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {employee?.permissions?.includes("MANAGE_ROLES") && <SidebarGroup>
+        {navAdmin.some((item) => !item.permission || employee?.permissions?.includes(item.permission)) && <SidebarGroup>
           <SidebarGroupLabel>Administration</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {navAdmin.map((item) => (
+              {navAdmin.filter((item) => !item.permission || employee?.permissions?.includes(item.permission)).map((item) => (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton
                     render={<Link href={item.href} />}

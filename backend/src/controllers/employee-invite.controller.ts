@@ -5,6 +5,7 @@ import { EmployeeInvite, type EmployeeInviteDoc } from "../models/employee-invit
 import { Employee } from "../models/employee.model";
 import { formatEmployeeId, nextSequence } from "../utils/sequence.util";
 import { isPhoneTaken } from "../utils/phone.util";
+import { logAudit } from "../utils/audit.util";
 
 const INVITE_TTL_DAYS = 7;
 
@@ -53,6 +54,15 @@ export async function createInvite(req: Request, res: Response) {
     createdBy: req.auth!.employeeId,
   });
   res.status(201).json({ invite: present(invite, token) });
+
+  logAudit(req, {
+    category: "employee_invite",
+    action: "employee_invite.create",
+    targetType: "EmployeeInvite",
+    targetId: invite._id.toString(),
+    targetLabel: `${firstName} ${lastName ?? ""}`.trim(),
+    description: `Sent onboarding invite to ${firstName} ${lastName ?? ""} (${email})`,
+  });
 }
 
 export async function listInvites(req: Request, res: Response) {
@@ -85,6 +95,15 @@ export async function cancelInvite(req: Request, res: Response) {
   );
   if (!invite) { res.status(404).json({ message: "Invite not found, or it can no longer be cancelled" }); return; }
   res.json({ invite: present(invite) });
+
+  logAudit(req, {
+    category: "employee_invite",
+    action: "employee_invite.cancel",
+    targetType: "EmployeeInvite",
+    targetId: invite._id.toString(),
+    targetLabel: `${invite.firstName} ${invite.lastName ?? ""}`.trim(),
+    description: `Cancelled onboarding invite for ${invite.firstName} ${invite.lastName ?? ""} (${invite.email})`,
+  });
 }
 
 export async function getPublicInvite(req: Request, res: Response) {
@@ -150,4 +169,14 @@ export async function approveInvite(req: Request, res: Response) {
   delete employeePayload.aadhaarNumber;
   delete employeePayload.panNumber;
   res.status(201).json({ employee: employeePayload });
+
+  const employeeLabel = `${employee.firstName} ${employee.lastName ?? ""}`.trim() || employee.employeeId;
+  logAudit(req, {
+    category: "employee_invite",
+    action: "employee_invite.approve",
+    targetType: "Employee",
+    targetId: employee._id.toString(),
+    targetLabel: employeeLabel,
+    description: `Approved onboarding invite and created employee ${employeeLabel} (${employee.employeeId})`,
+  });
 }

@@ -14,6 +14,7 @@ import attendanceRoutes from "./attendance.routes";
 import accessRoleRoutes from "./access-role.routes";
 import notificationRoutes from "./notification.routes";
 import reportRoutes from "./report.routes";
+import auditLogRoutes from "./audit-log.routes";
 
 const router = Router();
 
@@ -32,5 +33,6 @@ router.use("/attendance", attendanceRoutes);
 router.use("/roles", accessRoleRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/reports", reportRoutes);
+router.use("/audit-logs", auditLogRoutes);
 
 export default router;

@@ -5,6 +5,7 @@ import { LeaveRequest } from "../models/leave-request.model";
 import { LeaveType } from "../models/leave-type.model";
 import { findEmployeeIdsWithPermission, notifyEmployees } from "../utils/push.util";
 import { emitToEmployee, emitToPermission } from "../realtime/socket";
+import { logAudit } from "../utils/audit.util";
 
 const isAdmin = (permissions?: readonly string[]) => !!permissions?.includes("APPROVE_LEAVE");
 const dayMs = 24 * 60 * 60 * 1000;
@@ -118,6 +119,17 @@ export async function decideLeaveRequest(req: Request, res: Response) {
     body: `Your leave request was ${leaveRequest.status}${req.body.reviewNote ? `: ${req.body.reviewNote}` : "."}`,
     data: { type: "leave-decision", leaveRequestId: leaveRequest._id.toString() },
   }).catch(() => {});
+
+  const requester = await Employee.findById(leaveRequest.employee).select("firstName lastName employeeId");
+  const requesterLabel = requester ? `${requester.firstName} ${requester.lastName ?? ""}`.trim() || requester.employeeId : "Unknown";
+  logAudit(req, {
+    category: "leave",
+    action: "leave.decide",
+    targetType: "LeaveRequest",
+    targetId: leaveRequest._id.toString(),
+    targetLabel: requesterLabel,
+    description: `${leaveRequest.status === "approved" ? "Approved" : "Rejected"} leave request for ${requesterLabel}`,
+  });
 }
 
 export async function cancelLeaveRequest(req: Request, res: Response) {

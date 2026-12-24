@@ -7,6 +7,7 @@ import type { LoginInput } from "../validators/auth.validator";
 import { AccessRole } from "../models/access-role.model";
 import { SYSTEM_PERMISSIONS } from "../types/permissions";
 import bcrypt from "bcryptjs";
+import { AuditLog } from "../models/audit-log.model";
 
 async function buildLoginResponse(employee: EmployeeDoc) {
   const token = signToken({ sub: employee._id.toString(), role: employee.role });
@@ -33,6 +34,21 @@ async function buildLoginResponse(employee: EmployeeDoc) {
   };
 }
 
+function logLoginAudit(employee: EmployeeDoc) {
+  const name = `${employee.firstName} ${employee.lastName ?? ""}`.trim() || employee.employeeId;
+  AuditLog.create({
+    actor: employee._id,
+    actorName: name,
+    actorRole: employee.role,
+    category: "auth",
+    action: "auth.login",
+    targetType: "Employee",
+    targetId: employee._id.toString(),
+    targetLabel: name,
+    description: `${name} logged in`,
+  }).catch(() => {});
+}
+
 export async function login(req: Request, res: Response) {
   const { email, password } = req.body as LoginInput;
 
@@ -53,6 +69,7 @@ export async function login(req: Request, res: Response) {
   }
 
   res.json(await buildLoginResponse(employee));
+  logLoginAudit(employee);
 }
 
 export async function loginWithPhone(req: Request, res: Response) {
@@ -73,6 +90,7 @@ export async function loginWithPhone(req: Request, res: Response) {
   }
 
   res.json(await buildLoginResponse(matches[0]));
+  logLoginAudit(matches[0]);
 }
 
 export async function refreshAccessToken(req: Request, res: Response) {
